@@ -1,0 +1,6 @@
+{
+  "name": "Still Point",
+  "description": "Mindful screentime blocker with app group and individual limits, customizable pause timers, daily open caps, website blocking, session countdowns, and weekly progress reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

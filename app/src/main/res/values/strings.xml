@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Still Point</string>
+    <string name="accessibility_service_description">Detects when guarded apps or blocked websites are opened so Still Point can display your mindful pause, enforce daily/group/Focus Mode limits, and start your session timer.</string>
+    <string name="overlay_end_button">End</string>
+</resources>
