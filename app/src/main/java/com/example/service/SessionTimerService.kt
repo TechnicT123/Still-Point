@@ -108,6 +108,8 @@ class SessionTimerService : Service() {
     private var overlayDot: View? = null
     private var currentOverlayIsCompact: Boolean? = null
     private var currentOverlayIsAero: Boolean? = null
+    private var currentOverlayScale: Float = StillpointSettings.DEFAULT_FLOATING_TIMER_SCALE
+    private var currentOverlayOpacity: Float = StillpointSettings.DEFAULT_FLOATING_TIMER_OPACITY
     private var savedOverlayX: Int? = null
     private var savedOverlayY: Int? = null
     private var lastActiveOverlaySessionKey: String = ""
@@ -158,7 +160,7 @@ class SessionTimerService : Service() {
                     } else {
                         0L
                     }
-                    if (!activeSession.isActive && !settings.shieldMonitoringEnabled && pauseRem <= 0L) {
+                    if (!activeSession.isActive && !shouldKeepIdleMonitorForeground(settings.shieldMonitoringEnabled) && pauseRem <= 0L) {
                         cancelFocusModeNotification()
                         cancelBlocksPausedNotification()
                         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -221,7 +223,7 @@ class SessionTimerService : Service() {
                     } else {
                         _liveFocusMode.value = null
                         val pauseActive = settings.isBlocksPausedAt()
-                        if (!activeSession.isActive && !settings.shieldMonitoringEnabled && !pauseActive) {
+                        if (!activeSession.isActive && !shouldKeepIdleMonitorForeground(settings.shieldMonitoringEnabled) && !pauseActive) {
                             cancelFocusModeNotification()
                             cancelBlocksPausedNotification()
                             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -254,7 +256,7 @@ class SessionTimerService : Service() {
                     val activeSession = app.container.prefs.getActiveSessionOnce()
                     val focus = app.container.prefs.getFocusModeOnce()
                     val settings = app.container.prefs.getSettingsOnce()
-                    if (!activeSession.isActive && !focus.isActive && !settings.shieldMonitoringEnabled) {
+                    if (!activeSession.isActive && !focus.isActive && !shouldKeepIdleMonitorForeground(settings.shieldMonitoringEnabled)) {
                         cancelBlocksPausedNotification()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
@@ -294,6 +296,14 @@ class SessionTimerService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun shouldKeepIdleMonitorForeground(shieldMonitoringEnabled: Boolean): Boolean {
+        // When StillpointAccessibilityService is connected, Android binds it directly as a system
+        // AccessibilityService (it does NOT appear in Android 13+'s "Active apps -> Stop" FGS list).
+        // Avoid holding an idle foreground service while Accessibility is active so Still Point
+        // cannot be stopped from the notification drawer during normal monitoring.
+        return shieldMonitoringEnabled && !StillpointAccessibilityService.isConnected.value
     }
 
     private fun ensureForegroundStarted() {
@@ -396,11 +406,13 @@ class SessionTimerService : Service() {
                                     StillpointAccessibilityService.onWebsiteSessionExitedInsideBrowser(fgPkg)
                                 }
                                 val settings = app.container.prefs.getSettingsOnce()
-                                if (!settings.shieldMonitoringEnabled) {
+                                val focusNow = app.container.prefs.getFocusModeOnce()
+                                val pauseNow = settings.isBlocksPausedAt()
+                                if (!focusNow.isActive && !pauseNow && !shouldKeepIdleMonitorForeground(settings.shieldMonitoringEnabled)) {
                                     stopForeground(STOP_FOREGROUND_REMOVE)
                                     stopSelf()
                                     break
-                                } else {
+                                } else if (!focusNow.isActive && !pauseNow) {
                                     updateMonitorNotification()
                                 }
                                 delay(1000L)
@@ -458,6 +470,8 @@ class SessionTimerService : Service() {
                             val progress = (remainingSec.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
                             val isAero = settings.themePreset == StillpointSettings.THEME_PRESET_FRUTIGER_AERO
                             val accentColor = resolveOverlayAccentColor(settings)
+                            val overlayScale = settings.floatingTimerScale
+                            val overlayOpacity = settings.floatingTimerOpacity
                             if (shouldHideOverlayAt(nowElapsed, overlayHiddenUntilElapsedMs)) {
                                 // Keep countdown content fresh while hidden; do not re-show until 10s expires
                                 updateOverlayContentOnly(
@@ -467,7 +481,9 @@ class SessionTimerService : Service() {
                                     isWarning = remainingSec <= 30L,
                                     compact = settings.compactTimerOverlay,
                                     accentColor = accentColor,
-                                    isAeroStyle = isAero
+                                    isAeroStyle = isAero,
+                                    scale = overlayScale,
+                                    opacity = overlayOpacity
                                 )
                             } else {
                                 if (overlayIsTemporarilyHidden) {
@@ -480,7 +496,9 @@ class SessionTimerService : Service() {
                                     isWarning = remainingSec <= 30L,
                                     compact = settings.compactTimerOverlay,
                                     accentColor = accentColor,
-                                    isAeroStyle = isAero
+                                    isAeroStyle = isAero,
+                                    scale = overlayScale,
+                                    opacity = overlayOpacity
                                 )
                             }
                         } else {
@@ -498,8 +516,9 @@ class SessionTimerService : Service() {
                     removeOverlay()
                 }
 
-                // Auto-clear expired timed Pause All Blocks and keep notification accurate
+                // Auto-clear expired timed Pause All Blocks / Pause Grayscale and keep notification accurate
                 repo.clearExpiredBlocksPauseIfNeeded()
+                repo.clearExpiredGrayscalePauseIfNeeded()
                 val currentSettings = app.container.prefs.getSettingsOnce()
                 val pauseRemainingSec = if (currentSettings.isBlocksPausedAt()) {
                     ((currentSettings.blocksPausedUntilMillis - System.currentTimeMillis()) + 999L) / 1000L
@@ -590,7 +609,7 @@ class SessionTimerService : Service() {
                 val focusNowActive = activeFocusForNotif != null
                 val pauseNowActive = pauseRemainingSec > 0L
 
-                if (!active.isActive && !focusNowActive && !pauseNowActive && !currentSettings.shieldMonitoringEnabled) {
+                if (!active.isActive && !focusNowActive && !pauseNowActive && !shouldKeepIdleMonitorForeground(currentSettings.shieldMonitoringEnabled)) {
                     cancelFocusModeNotification()
                     cancelBlocksPausedNotification()
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -658,8 +677,8 @@ class SessionTimerService : Service() {
                     cancelBlocksPausedNotification()
                 }
 
-                // 3. Idle Shield Monitor notification (only when neither session, focus, nor pause owns foreground)
-                if (!active.isActive && !focusNowActive && !pauseNowActive && currentSettings.shieldMonitoringEnabled) {
+                // 3. Idle Shield Monitor notification (only when Accessibility is off and neither session, focus, nor pause owns foreground)
+                if (!active.isActive && !focusNowActive && !pauseNowActive && shouldKeepIdleMonitorForeground(currentSettings.shieldMonitoringEnabled)) {
                     if (currentForegroundNotifId != NOTIFICATION_ID) {
                         startForegroundSafe(buildMonitorNotification(), NOTIFICATION_ID)
                     } else if (lastPrimaryNotifKey != "monitor") {
@@ -869,10 +888,11 @@ class SessionTimerService : Service() {
             }
             val settings = app.container.prefs.getSettingsOnce()
             val focus = app.container.prefs.getFocusModeOnce()
-            if (!settings.shieldMonitoringEnabled && !focus.isActive) {
+            val pauseActive = settings.isBlocksPausedAt()
+            if (!shouldKeepIdleMonitorForeground(settings.shieldMonitoringEnabled) && !focus.isActive && !pauseActive) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
-            } else {
+            } else if (!focus.isActive && !pauseActive) {
                 updateMonitorNotification()
             }
         }
@@ -1031,6 +1051,7 @@ class SessionTimerService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setColor("#D97706".toColorInt())
@@ -1055,12 +1076,6 @@ class SessionTimerService : Service() {
             this,
             13,
             Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val stopFocusIntent = PendingIntent.getService(
-            this,
-            17,
-            Intent(this, SessionTimerService::class.java).apply { action = ACTION_END_FOCUS },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val formatted = DateUtils.formatCountdown(timerSec)
@@ -1103,6 +1118,7 @@ class SessionTimerService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setColor(accentColor)
@@ -1124,22 +1140,17 @@ class SessionTimerService : Service() {
                     setWhen(System.currentTimeMillis() + timerSec * 1000L)
                 }
             }
-        if (focus.isPomodoro) {
-            val skipIntent = PendingIntent.getService(
+        // Only allow skipping a Pomodoro Break back into Focus Work from the notification drawer.
+        // Never expose "Stop Focus" or work-phase skip buttons so Focus Mode cannot be bypassed.
+        if (focus.isPomodoro && focus.isBreakPhase) {
+            val skipToFocusIntent = PendingIntent.getService(
                 this,
                 15,
-                Intent(this, SessionTimerService::class.java).apply { action = ACTION_SKIP_POMODORO_PHASE },
+                Intent(this, SessionTimerService::class.java).apply { action = ACTION_SKIP_FOCUS_BREAK },
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            val skipLabel = when {
-                focus.isBreakPhase -> "Skip to Focus"
-                !focus.isIndefinite && focus.totalCycles > 0 && focus.currentCycle >= focus.totalCycles -> "Finish Session"
-                focus.pomodoroBreakMinutes > 0 -> "Skip to Break"
-                else -> "Next Round"
-            }
-            builder.addAction(0, skipLabel, skipIntent)
+            builder.addAction(0, "Skip to Focus", skipToFocusIntent)
         }
-        builder.addAction(0, "Stop Focus", stopFocusIntent)
         return builder.build()
     }
 
@@ -1224,6 +1235,7 @@ class SessionTimerService : Service() {
             .setContentText("Mindful app guards and timers are ready")
             .setContentIntent(openIntent)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setSilent(true)
             .build()
     }
@@ -1242,7 +1254,10 @@ class SessionTimerService : Service() {
         val endIntent = PendingIntent.getService(
             this,
             12,
-            Intent(this, SessionTimerService::class.java).apply { action = ACTION_END_SESSION },
+            Intent(this, SessionTimerService::class.java).apply {
+                action = ACTION_END_SESSION
+                putExtra(EXTRA_CLOSE_TO_HOME, true)
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, StillpointApp.CHANNEL_SESSION_TIMER)
@@ -1252,6 +1267,7 @@ class SessionTimerService : Service() {
             .setContentIntent(openIntent)
             .addAction(0, "End Session", endIntent)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .apply {
@@ -1284,12 +1300,24 @@ class SessionTimerService : Service() {
         isWarning: Boolean,
         compact: Boolean,
         accentColor: Int = "#7BE0C2".toColorInt(),
-        isAeroStyle: Boolean = false
+        isAeroStyle: Boolean = false,
+        scale: Float = StillpointSettings.DEFAULT_FLOATING_TIMER_SCALE,
+        opacity: Float = StillpointSettings.DEFAULT_FLOATING_TIMER_OPACITY
     ) {
         val wm = windowManager ?: return
+        val safeScale = scale.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_SCALE,
+            StillpointSettings.MAX_FLOATING_TIMER_SCALE
+        )
+        val safeOpacity = opacity.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_OPACITY,
+            StillpointSettings.MAX_FLOATING_TIMER_OPACITY
+        )
+        val pillScaleChanged = !compact && abs(currentOverlayScale - safeScale) > 0.01f
         if (overlayView != null &&
             (currentOverlayIsCompact != compact ||
                 currentOverlayIsAero != isAeroStyle ||
+                pillScaleChanged ||
                 overlayView?.isAttachedToWindow == false)
         ) {
             removeOverlay()
@@ -1319,7 +1347,11 @@ class SessionTimerService : Service() {
             val targetView: View = if (compact) {
                 MiniCircularTimerView(this).also { miniClockView = it }
             } else {
-                buildStandardPillOverlay(accentColor = accentColor, isAeroStyle = isAeroStyle)
+                buildStandardPillOverlay(
+                    accentColor = accentColor,
+                    isAeroStyle = isAeroStyle,
+                    scale = safeScale
+                )
             }
 
             attachDragAndDoubleTapListener(targetView, wm, params)
@@ -1333,9 +1365,11 @@ class SessionTimerService : Service() {
                 overlayLayoutParams = params
                 currentOverlayIsCompact = compact
                 currentOverlayIsAero = isAeroStyle
+                currentOverlayScale = safeScale
+                currentOverlayOpacity = safeOpacity
                 overlayIsTemporarilyHidden = false
                 targetView.animate()
-                    .alpha(1f)
+                    .alpha(safeOpacity)
                     .scaleX(1f)
                     .scaleY(1f)
                     .setDuration(220L)
@@ -1358,7 +1392,9 @@ class SessionTimerService : Service() {
             isWarning = isWarning,
             compact = compact,
             accentColor = accentColor,
-            isAeroStyle = isAeroStyle
+            isAeroStyle = isAeroStyle,
+            scale = safeScale,
+            opacity = safeOpacity
         )
     }
 
@@ -1369,15 +1405,37 @@ class SessionTimerService : Service() {
         isWarning: Boolean,
         compact: Boolean,
         accentColor: Int,
-        isAeroStyle: Boolean
+        isAeroStyle: Boolean,
+        scale: Float = currentOverlayScale,
+        opacity: Float = currentOverlayOpacity
     ) {
+        val safeScale = scale.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_SCALE,
+            StillpointSettings.MAX_FLOATING_TIMER_SCALE
+        )
+        val safeOpacity = opacity.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_OPACITY,
+            StillpointSettings.MAX_FLOATING_TIMER_OPACITY
+        )
+        currentOverlayScale = safeScale
+        currentOverlayOpacity = safeOpacity
+
+        if (!overlayIsTemporarilyHidden) {
+            overlayView?.let { v ->
+                if (abs(v.alpha - safeOpacity) > 0.01f) {
+                    v.alpha = safeOpacity
+                }
+            }
+        }
+
         if (compact) {
             miniClockView?.update(
                 countdown = countdown,
                 progress = progress,
                 isWarning = isWarning,
                 accentColor = accentColor,
-                isAeroStyle = isAeroStyle
+                isAeroStyle = isAeroStyle,
+                scale = safeScale
             )
         } else {
             overlayAppText?.text = appName.take(14)
@@ -1390,13 +1448,20 @@ class SessionTimerService : Service() {
 
     private fun buildStandardPillOverlay(
         accentColor: Int = "#7BE0C2".toColorInt(),
-        isAeroStyle: Boolean = false
+        isAeroStyle: Boolean = false,
+        scale: Float = 1.0f
     ): LinearLayout {
+        val s = scale.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_SCALE,
+            StillpointSettings.MAX_FLOATING_TIMER_SCALE
+        )
+        fun sdp(value: Float): Int = dp((value * s).toInt().coerceAtLeast(1))
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val padH = dp(14)
-            val padV = dp(8)
+            val padH = sdp(14f)
+            val padV = sdp(8f)
             setPadding(padH, padV, padH, padV)
             background = if (isAeroStyle) {
                 val topBg = ColorUtils.blendARGB("#E80B78B8".toColorInt(), accentColor, 0.35f)
@@ -1406,13 +1471,13 @@ class SessionTimerService : Service() {
                     intArrayOf(topBg, bottomBg)
                 ).apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(24).toFloat()
+                    cornerRadius = sdp(24f).toFloat()
                     setStroke(dp(1), Color.argb(200, 255, 255, 255))
                 }
             } else {
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(24).toFloat()
+                    cornerRadius = sdp(24f).toFloat()
                     setColor(ColorUtils.blendARGB("#EE0E1C18".toColorInt(), accentColor, 0.12f))
                     setStroke(dp(1), ColorUtils.setAlphaComponent(accentColor, 110))
                 }
@@ -1421,9 +1486,9 @@ class SessionTimerService : Service() {
         }
 
         val dot = View(this).apply {
-            val size = dp(9)
+            val size = sdp(9f)
             layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                marginEnd = dp(8)
+                marginEnd = sdp(8f)
             }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -1444,38 +1509,38 @@ class SessionTimerService : Service() {
 
         val nameView = TextView(this).apply {
             setTextColor("#E2EFEA".toColorInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * s)
             typeface = Typeface.create(manropeTypeface ?: Typeface.SANS_SERIF, Typeface.NORMAL)
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = dp(10)
+                marginEnd = sdp(10f)
             }
         }
 
         val timerView = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * s)
             typeface = Typeface.create(rubikTypeface ?: Typeface.SANS_SERIF, Typeface.BOLD)
             fontFeatureSettings = "tnum"
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginEnd = dp(10)
+                marginEnd = sdp(10f)
             }
         }
 
         val stopView = TextView(this).apply {
             setText(R.string.overlay_end_button)
             setTextColor("#FFB591".toColorInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * s)
             typeface = Typeface.create(manropeTypeface ?: Typeface.SANS_SERIF, Typeface.BOLD)
             isClickable = true
             isFocusable = true
-            setPadding(dp(12), dp(8), dp(8), dp(8))
+            setPadding(sdp(12f), sdp(8f), sdp(8f), sdp(8f))
             setOnClickListener {
                 handleEndSessionInternal(closeToHome = true)
             }
@@ -1615,7 +1680,7 @@ class SessionTimerService : Service() {
             }
             view.animate().cancel()
             view.animate()
-                .alpha(1f)
+                .alpha(currentOverlayOpacity)
                 .scaleX(1f)
                 .scaleY(1f)
                 .setDuration(240L)
@@ -1832,11 +1897,35 @@ class SessionTimerService : Service() {
             }
         }
 
+        fun isRunning(): Boolean = activeInstance != null
+
         fun startMonitorIfNeeded(context: Context) {
-            val intent = Intent(context, SessionTimerService::class.java).apply {
-                action = ACTION_START_MONITOR
+            val app = context.applicationContext as? StillpointApp
+            if (app == null) {
+                val intent = Intent(context, SessionTimerService::class.java).apply {
+                    action = ACTION_START_MONITOR
+                }
+                startForegroundServiceSafely(context, intent)
+                return
             }
-            startForegroundServiceSafely(context, intent)
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val active = app.container.prefs.getActiveSessionOnce()
+                    val focus = app.container.prefs.getFocusModeOnce()
+                    val settings = app.container.prefs.getSettingsOnce()
+                    val needsForeground = active.isActive ||
+                        focus.isActive ||
+                        settings.isBlocksPausedAt() ||
+                        (settings.shieldMonitoringEnabled && !StillpointAccessibilityService.isConnected.value)
+                    if (needsForeground) {
+                        val intent = Intent(context, SessionTimerService::class.java).apply {
+                            action = ACTION_START_MONITOR
+                        }
+                        startForegroundServiceSafely(context, intent)
+                    }
+                } catch (_: Exception) {
+                }
+            }
         }
 
         fun refreshBlocksPause(context: Context) {

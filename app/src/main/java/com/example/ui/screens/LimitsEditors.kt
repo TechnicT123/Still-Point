@@ -13,14 +13,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,8 +82,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlinx.coroutines.delay
 import com.example.data.local.AppGroupEntity
@@ -589,7 +591,7 @@ internal fun InstalledAppChecklistSetupScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupSetupScreen(
     initialGroupWithUsage: GroupWithUsage?,
@@ -616,7 +618,9 @@ internal fun GroupSetupScreen(
         allAppsExcept: Boolean,
         excludedPackages: Set<String>,
         grayscaleEnabled: Boolean,
-        lockAfterDailyGoal: Boolean
+        lockAfterDailyGoal: Boolean,
+        fixedSessionMinutes: Int,
+        reopenCooldownSeconds: Int
     ) -> Unit
 ) {
     val initial = initialGroupWithUsage?.group
@@ -627,6 +631,8 @@ internal fun GroupSetupScreen(
     var selectedColor by remember { mutableLongStateOf(initial?.colorArgb ?: GroupColorPresets.first()) }
     var grayscaleEnabled by remember(initial?.id) { mutableStateOf(initial?.grayscaleEnabled ?: false) }
     var lockAfterDailyGoal by remember(initial?.id) { mutableStateOf(initial?.lockAfterDailyGoal ?: false) }
+    var fixedSessionMinutes by remember(initial?.id) { mutableIntStateOf(initial?.fixedSessionMinutes ?: 0) }
+    var reopenCooldownSeconds by remember(initial?.id) { mutableIntStateOf(initial?.effectiveReopenCooldownSeconds ?: 0) }
     var showLimitDial by remember { mutableStateOf(false) }
     var showCustomColorPicker by remember { mutableStateOf(false) }
 
@@ -736,7 +742,9 @@ internal fun GroupSetupScreen(
                             allAppsExcept,
                             excludedPackages,
                             grayscaleEnabled,
-                            lockAfterDailyGoal
+                            lockAfterDailyGoal,
+                            fixedSessionMinutes,
+                            reopenCooldownSeconds
                         )
                     },
                     enabled = name.isNotBlank(),
@@ -819,9 +827,12 @@ internal fun GroupSetupScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            FlowRow(
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 GroupColorPresets.forEach { argb ->
                                     val isSelected = selectedColor == argb
@@ -942,6 +953,28 @@ internal fun GroupSetupScreen(
                         )
                     }
                 }
+            }
+
+            // Session Length Mode (Ask Each Time vs Preset Session Length)
+            item(key = "group_session_length_mode_card") {
+                SessionLengthModeCard(
+                    fixedSessionMinutes = fixedSessionMinutes,
+                    defaultPresetMinutes = uiState.settings.defaultMindfulSessionMinutes,
+                    onFixedSessionMinutesChange = { fixedSessionMinutes = it },
+                    askTestTag = "group_session_mode_ask",
+                    presetTestTag = "group_session_mode_preset",
+                    modifier = Modifier.padding(bottom = 14.dp)
+                )
+            }
+
+            // Reopen Cooldown (mandatory wait after closing an app or website before reopening)
+            item(key = "group_reopen_cooldown_card") {
+                ReopenCooldownCard(
+                    cooldownSeconds = reopenCooldownSeconds,
+                    onCooldownSecondsChange = { reopenCooldownSeconds = it },
+                    sectionTestTag = "group_cooldown_section",
+                    modifier = Modifier.padding(bottom = 14.dp)
+                )
             }
 
             // Collapsible Apps Pull-Down Drawer (supports Only Selected & All Except...)
@@ -1144,9 +1177,12 @@ internal fun GroupSetupScreen(
                                 }
 
                                 if (uiState.blockedWebsites.isNotEmpty() || stagedNewDomains.isNotEmpty()) {
-                                    FlowRow(
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         uiState.blockedWebsites.forEach { site ->
                                             val isSiteLocked = site.id in lockedExistingWebsiteIds
@@ -1171,7 +1207,7 @@ internal fun GroupSetupScreen(
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 },
-                                                label = { Text(site.domain) }
+                                                label = { Text(site.domain, maxLines = 1, softWrap = false) }
                                             )
                                         }
                                         stagedNewDomains.forEach { domain ->
@@ -1181,16 +1217,19 @@ internal fun GroupSetupScreen(
                                                 leadingIcon = {
                                                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 },
-                                                label = { Text("$domain ×") }
+                                                label = { Text("$domain ×", maxLines = 1, softWrap = false) }
                                             )
                                         }
                                     }
                                 }
 
                                 if (uiState.websitePacks.isNotEmpty()) {
-                                    FlowRow(
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         uiState.websitePacks.forEach { pack ->
                                             StillpointFilterChip(
@@ -1211,7 +1250,7 @@ internal fun GroupSetupScreen(
                                                 leadingIcon = {
                                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 },
-                                                label = { Text("${pack.title} Pack") }
+                                                label = { Text("${pack.title} Pack", maxLines = 1, softWrap = false) }
                                             )
                                         }
                                     }
@@ -1684,7 +1723,6 @@ internal fun GroupMemberRulesSetupScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppRuleSetupScreen(
     appName: String,
@@ -1698,6 +1736,8 @@ internal fun AppRuleSetupScreen(
     initialManuallyBlocked: Boolean,
     initialGrayscaleEnabled: Boolean = false,
     initialGrayscaleExemptFromGroup: Boolean = false,
+    initialFixedSessionMinutes: Int = 0,
+    initialReopenCooldownSeconds: Int = 0,
     isExisting: Boolean,
     uiState: StillpointUiState? = null,
     appsProvider: InstalledAppsProvider? = null,
@@ -1709,7 +1749,7 @@ internal fun AppRuleSetupScreen(
     onDeleteSchedule: (Long) -> Unit = {},
     onCommitStagedSchedules: (List<BlockingScheduleEntity>) -> Unit = {},
     onDismiss: () -> Unit,
-    onSave: (Long?, Int, Int, Int, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onSave: (Long?, Int, Int, Int, Boolean, Boolean, Boolean, Boolean, Int, Int) -> Unit,
     onRemove: () -> Unit
 ) {
     var selectedGroupId by remember { mutableStateOf(initialGroupId) }
@@ -1720,6 +1760,8 @@ internal fun AppRuleSetupScreen(
     var completelyBlocked by remember { mutableStateOf(initialManuallyBlocked) }
     var grayscaleEnabled by remember { mutableStateOf(initialGrayscaleEnabled) }
     var grayscaleExemptFromGroup by remember { mutableStateOf(initialGrayscaleExemptFromGroup) }
+    var fixedSessionMinutes by remember { mutableIntStateOf(initialFixedSessionMinutes) }
+    var reopenCooldownSeconds by remember { mutableIntStateOf(initialReopenCooldownSeconds) }
     var activeDial by remember { mutableStateOf<ActiveRuleDial?>(null) }
 
     var stagedSchedules by remember(packageName, isExisting) {
@@ -1764,7 +1806,9 @@ internal fun AppRuleSetupScreen(
                             completelyBlocked,
                             mindfulPauseEnabled,
                             grayscaleEnabled,
-                            selectedGroupId != null && grayscaleExemptFromGroup && !grayscaleEnabled
+                            selectedGroupId != null && grayscaleExemptFromGroup && !grayscaleEnabled,
+                            fixedSessionMinutes,
+                            reopenCooldownSeconds
                         )
                     },
                     shape = RoundedCornerShape(16.dp),
@@ -1851,20 +1895,23 @@ internal fun AppRuleSetupScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("Group Assignment", style = MaterialTheme.typography.labelLarge)
-                                FlowRow(
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     StillpointFilterChip(
                                         selected = selectedGroupId == null,
                                         onClick = { selectedGroupId = null },
-                                        label = { Text("Individual") }
+                                        label = { Text("Individual", maxLines = 1, softWrap = false) }
                                     )
                                     groups.forEach { grp ->
                                         StillpointFilterChip(
                                             selected = selectedGroupId == grp.id,
                                             onClick = { selectedGroupId = grp.id },
-                                            label = { Text(grp.name) }
+                                            label = { Text(grp.name, maxLines = 1, softWrap = false) }
                                         )
                                     }
                                 }
@@ -1922,14 +1969,45 @@ internal fun AppRuleSetupScreen(
                     }
 
                     AnimatedVisibility(visible = mindfulPauseEnabled) {
-                        DialMetricButton(
-                            label = "Mindful Pause Timer",
-                            valueText = if (pauseSeconds == 0) "0s (Pick duration)" else "${pauseSeconds}s",
-                            supportingText = "Breathing wait before choosing session length",
-                            onClick = { activeDial = ActiveRuleDial.MINDFUL_PAUSE },
-                            modifier = Modifier.testTag("dial_button_mindful_pause")
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            DialMetricButton(
+                                label = "Mindful Pause Timer",
+                                valueText = if (pauseSeconds == 0) "0s (Pick duration)" else "${pauseSeconds}s",
+                                supportingText = "Breathing wait before entering the app",
+                                onClick = { activeDial = ActiveRuleDial.MINDFUL_PAUSE },
+                                modifier = Modifier.testTag("dial_button_mindful_pause")
+                            )
+
+                            val groupForSession = groups.firstOrNull { it.id == selectedGroupId }
+                            SessionLengthModeCard(
+                                fixedSessionMinutes = fixedSessionMinutes,
+                                defaultPresetMinutes = uiState?.settings?.defaultMindfulSessionMinutes ?: 10,
+                                inheritedFromGroupName = if (groupForSession != null && groupForSession.fixedSessionMinutes > 0) {
+                                    groupForSession.name
+                                } else {
+                                    null
+                                },
+                                inheritedMinutes = groupForSession?.fixedSessionMinutes ?: 0,
+                                onFixedSessionMinutesChange = { fixedSessionMinutes = it },
+                                askTestTag = "app_session_mode_ask",
+                                presetTestTag = "app_session_mode_preset"
+                            )
+                        }
                     }
+
+                    val groupForCooldown = groups.firstOrNull { it.id == selectedGroupId }
+                    val inheritedCooldownSec = groupForCooldown?.effectiveReopenCooldownSeconds ?: 0
+                    ReopenCooldownCard(
+                        cooldownSeconds = reopenCooldownSeconds,
+                        inheritedFromGroupName = if (groupForCooldown != null && inheritedCooldownSec > 0) {
+                            groupForCooldown.name
+                        } else {
+                            null
+                        },
+                        inheritedSeconds = inheritedCooldownSec,
+                        onCooldownSecondsChange = { reopenCooldownSeconds = it },
+                        sectionTestTag = "app_cooldown_section"
+                    )
 
                     DialMetricButton(
                         label = "Daily Opens Limit",
@@ -2008,18 +2086,14 @@ internal fun AppRuleSetupScreen(
                         }
                     }
 
-                    if (!groupHasGrayscale || !grayscaleExemptFromGroup) {
+                    if (!groupHasGrayscale) {
                         GrayscaleToggleCard(
                             checked = grayscaleEnabled,
                             onCheckedChange = { enabled ->
                                 grayscaleEnabled = enabled
                                 if (enabled) grayscaleExemptFromGroup = false
                             },
-                            subtitle = if (groupHasGrayscale && !grayscaleEnabled) {
-                                "Inherited from \"${selectedGroup.name}\" • Turn on to keep grayscale even if removed from group"
-                            } else {
-                                "Switch display to true monochrome while using $appName"
-                            },
+                            subtitle = "Switch display to true monochrome while using $appName",
                             hasWriteSecureSettings = uiState?.permissions?.hasWriteSecureSettings ?: false,
                             switchTestTag = "app_setup_grayscale_switch"
                         )
@@ -2141,7 +2215,6 @@ internal fun AppRuleSetupScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WebsiteRuleSetupScreen(
     initialSite: BlockedWebsiteEntity?,
@@ -2166,7 +2239,8 @@ internal fun WebsiteRuleSetupScreen(
         maxDailyOpens: Int,
         isManuallyBlocked: Boolean,
         mindfulPauseEnabled: Boolean,
-        grayscaleEnabled: Boolean
+        grayscaleEnabled: Boolean,
+        reopenCooldownSeconds: Int
     ) -> Unit,
     onDeleteWebsite: (Long) -> Unit
 ) {
@@ -2180,6 +2254,7 @@ internal fun WebsiteRuleSetupScreen(
     var maxOpens by remember { mutableIntStateOf(initialSite?.maxDailyOpens ?: 6) }
     var completelyBlocked by remember { mutableStateOf(initialSite?.isManuallyBlocked ?: false) }
     var grayscaleEnabled by remember { mutableStateOf(initialSite?.grayscaleEnabled ?: false) }
+    var reopenCooldownSeconds by remember { mutableIntStateOf(initialSite?.reopenCooldownSeconds ?: 0) }
     var activeDial by remember { mutableStateOf<ActiveRuleDial?>(null) }
 
     var stagedSchedules by remember(initialSite?.id) {
@@ -2230,7 +2305,8 @@ internal fun WebsiteRuleSetupScreen(
                             maxOpens,
                             completelyBlocked,
                             mindfulPauseEnabled,
-                            grayscaleEnabled
+                            grayscaleEnabled,
+                            reopenCooldownSeconds
                         )
                         if (initialSite == null && stagedSchedules.isNotEmpty() && normalizedDom.isNotEmpty()) {
                             onCommitStagedSchedules(normalizedDom, stagedSchedules)
@@ -2335,20 +2411,23 @@ internal fun WebsiteRuleSetupScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text("Group Assignment", style = MaterialTheme.typography.labelLarge)
-                                FlowRow(
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     StillpointFilterChip(
                                         selected = selectedGroupId == null,
                                         onClick = { selectedGroupId = null },
-                                        label = { Text("Individual") }
+                                        label = { Text("Individual", maxLines = 1, softWrap = false) }
                                     )
                                     groups.forEach { grp ->
                                         StillpointFilterChip(
                                             selected = selectedGroupId == grp.id,
                                             onClick = { selectedGroupId = grp.id },
-                                            label = { Text(grp.name) }
+                                            label = { Text(grp.name, maxLines = 1, softWrap = false) }
                                         )
                                     }
                                 }
@@ -2423,20 +2502,37 @@ internal fun WebsiteRuleSetupScreen(
                         modifier = Modifier.testTag("website_dial_button_opens")
                     )
 
-                    val inheritedGrayscaleGroup = groups.firstOrNull {
-                        it.id == selectedGroupId && it.grayscaleEnabled
-                    }
-                    GrayscaleToggleCard(
-                        checked = grayscaleEnabled,
-                        onCheckedChange = { grayscaleEnabled = it },
-                        subtitle = if (inheritedGrayscaleGroup != null && !grayscaleEnabled) {
-                            "Inherited from \"${inheritedGrayscaleGroup.name}\" • Turn on for individual override"
+                    val websiteGroupForCooldown = groups.firstOrNull { it.id == selectedGroupId }
+                    val inheritedWebCooldownSec = websiteGroupForCooldown?.effectiveReopenCooldownSeconds ?: 0
+                    ReopenCooldownCard(
+                        cooldownSeconds = reopenCooldownSeconds,
+                        inheritedFromGroupName = if (websiteGroupForCooldown != null && inheritedWebCooldownSec > 0) {
+                            websiteGroupForCooldown.name
                         } else {
-                            "Switch display to true monochrome while browsing this website"
+                            null
                         },
-                        hasWriteSecureSettings = uiState?.permissions?.hasWriteSecureSettings ?: false,
-                        switchTestTag = "website_setup_grayscale_switch"
+                        inheritedSeconds = inheritedWebCooldownSec,
+                        onCooldownSecondsChange = { reopenCooldownSeconds = it },
+                        sectionTestTag = "website_cooldown_section"
                     )
+
+                    val selectedWebsiteGroup = groups.firstOrNull { it.id == selectedGroupId }
+                    val websiteGroupHasGrayscaleSchedule = selectedGroupId != null && uiState?.schedules.orEmpty().any { sched ->
+                        sched.isEnabled &&
+                            selectedGroupId in DateUtils.parseLongCsv(sched.targetGroupIdsCsv) &&
+                            DateUtils.hasAnyRuleWithMode(sched, ScheduleRuleMode.GRAYSCALE)
+                    }
+                    val websiteGroupHasGrayscale = selectedWebsiteGroup != null &&
+                        (selectedWebsiteGroup.grayscaleEnabled || websiteGroupHasGrayscaleSchedule)
+                    if (!websiteGroupHasGrayscale) {
+                        GrayscaleToggleCard(
+                            checked = grayscaleEnabled,
+                            onCheckedChange = { grayscaleEnabled = it },
+                            subtitle = "Switch display to true monochrome while browsing this website",
+                            hasWriteSecureSettings = uiState?.permissions?.hasWriteSecureSettings ?: false,
+                            switchTestTag = "website_setup_grayscale_switch"
+                        )
+                    }
                 }
             }
 
@@ -2633,7 +2729,7 @@ private fun RuleDialPickers(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleSetupScreen(
     initial: BlockingScheduleEntity,
@@ -2823,9 +2919,12 @@ internal fun ScheduleSetupScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            FlowRow(
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StillpointFilterChip(
                                     selected = false,
@@ -3013,9 +3112,10 @@ internal fun ScheduleSetupScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                FlowRow(
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(50),
@@ -3026,6 +3126,8 @@ internal fun ScheduleSetupScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = modeOnContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                         )
                                     }
@@ -3033,7 +3135,9 @@ internal fun ScheduleSetupScreen(
                                         text = DateUtils.formatDaysMask(rule.daysMask),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
                                 Text(
@@ -3116,9 +3220,8 @@ internal fun ScheduleSetupScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScheduleRuleEditorDialog(
+internal fun ScheduleRuleEditorDialog(
     initialRule: ScheduleTimeRule,
     isNew: Boolean,
     hasWriteSecureSettings: Boolean = false,
@@ -3204,39 +3307,85 @@ private fun ScheduleRuleEditorDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Days of Week", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rule_days_row"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         DateUtils.SHORT_DAY_NAMES.forEachIndexed { dayBit, label ->
                             val bit = 1 shl dayBit
                             val selected = (daysMask and bit) != 0
-                            StillpointFilterChip(
-                                selected = selected,
-                                onClick = {
-                                    daysMask = if (selected) daysMask and bit.inv() else daysMask or bit
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
-                                label = { Text(label) },
-                                modifier = Modifier.testTag("rule_day_$dayBit")
-                            )
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        daysMask = if (selected) daysMask and bit.inv() else daysMask or bit
+                                    }
+                                    .testTag("rule_day_$dayBit")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp, vertical = 12.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip
+                                    )
+                                }
+                            }
                         }
                     }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         StillpointTextButton(
                             onClick = { daysMask = BlockingScheduleEntity.WEEKDAYS_MASK },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text("Weekdays") }
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Weekdays", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                         StillpointTextButton(
                             onClick = { daysMask = BlockingScheduleEntity.WEEKEND_MASK },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text("Weekends") }
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Weekends", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                         StillpointTextButton(
                             onClick = { daysMask = BlockingScheduleEntity.ALL_DAYS_MASK },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) { Text("Every day") }
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Every day", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
 
@@ -3301,6 +3450,7 @@ private fun ScheduleRuleEditorDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(
+                                        modifier = Modifier.weight(1f),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -3309,15 +3459,24 @@ private fun ScheduleRuleEditorDialog(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Column(horizontalAlignment = Alignment.Start) {
+                                        Column(
+                                            horizontalAlignment = Alignment.Start,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Text(
                                                 text = "Starts",
-                                                style = MaterialTheme.typography.labelSmall
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = DateUtils.formatTimeOfDay(startMinutes),
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -3343,6 +3502,7 @@ private fun ScheduleRuleEditorDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(
+                                        modifier = Modifier.weight(1f),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -3351,15 +3511,24 @@ private fun ScheduleRuleEditorDialog(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Column(horizontalAlignment = Alignment.Start) {
+                                        Column(
+                                            horizontalAlignment = Alignment.Start,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Text(
                                                 text = "Ends",
-                                                style = MaterialTheme.typography.labelSmall
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = DateUtils.formatTimeOfDay(endMinutes),
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -3557,8 +3726,7 @@ private fun TargetSchedulesSection(
                                 }
                                 if (onDeleteSchedule != null) {
                                     StillpointIconButton(
-                                        onClick = { onDeleteSchedule(sched) },
-                                        modifier = Modifier.size(36.dp)
+                                        onClick = { onDeleteSchedule(sched) }
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Delete,
@@ -3704,3 +3872,291 @@ private fun GrayscaleToggleCard(
         }
     }
 }
+
+@Composable
+internal fun SessionLengthModeCard(
+    fixedSessionMinutes: Int,
+    defaultPresetMinutes: Int,
+    inheritedFromGroupName: String? = null,
+    inheritedMinutes: Int = 0,
+    onFixedSessionMinutesChange: (Int) -> Unit,
+    askTestTag: String,
+    presetTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    val isPreset = fixedSessionMinutes > 0
+    var showCustomDial by remember { mutableStateOf(false) }
+    val presetChoices = remember { listOf(5, 10, 15, 20, 30) }
+
+    StillpointSurfaceCard(
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Session Length at Pause Gate",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = when {
+                            isPreset ->
+                                "Locked to ${DateUtils.formatMinutes(fixedSessionMinutes)} per open — no picker shown"
+                            inheritedFromGroupName != null && inheritedMinutes > 0 ->
+                                "Inherits \"$inheritedFromGroupName\" preset (${DateUtils.formatMinutes(inheritedMinutes)})"
+                            else ->
+                                "Let me choose how long to open during Mindful Pause"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            StillpointSegmentedRow(
+                options = listOf(
+                    StillpointSegmentOption(
+                        label = if (inheritedFromGroupName != null && inheritedMinutes > 0) "Group / Ask" else "Ask Each Time",
+                        testTag = askTestTag
+                    ),
+                    StillpointSegmentOption(
+                        label = "Preset Length",
+                        testTag = presetTestTag
+                    )
+                ),
+                selectedIndex = if (isPreset) 1 else 0,
+                onSelect = { idx ->
+                    if (idx == 0) {
+                        onFixedSessionMinutesChange(0)
+                    } else if (!isPreset) {
+                        onFixedSessionMinutesChange(defaultPresetMinutes.coerceIn(1, 60))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            AnimatedVisibility(visible = isPreset) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    presetChoices.forEach { mins ->
+                        StillpointFilterChip(
+                            selected = fixedSessionMinutes == mins,
+                            onClick = { onFixedSessionMinutesChange(mins) },
+                            label = { Text("${mins}m", maxLines = 1, softWrap = false) },
+                            modifier = Modifier.testTag("${presetTestTag}_${mins}m")
+                        )
+                    }
+                    val isCustom = fixedSessionMinutes > 0 && fixedSessionMinutes !in presetChoices
+                    StillpointFilterChip(
+                        selected = isCustom,
+                        onClick = { showCustomDial = true },
+                        label = {
+                            Text(
+                                text = if (isCustom) DateUtils.formatMinutes(fixedSessionMinutes) else "Custom",
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier.testTag("${presetTestTag}_custom")
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCustomDial) {
+        CircularDialPickerDialog(
+            config = DialPickerConfig(
+                title = "Preset Session Length",
+                subtitle = "Exact time granted each time you pass the Mindful Pause",
+                initialValue = fixedSessionMinutes.coerceIn(1, 240),
+                minValue = 1,
+                maxValue = 180,
+                step = 1,
+                dialCycleUnits = 60,
+                unitSuffix = "min",
+                valueFormatter = { DateUtils.formatMinutes(it) }
+            ),
+            onDismiss = { showCustomDial = false },
+            onConfirm = { picked ->
+                onFixedSessionMinutesChange(picked.coerceIn(1, 240))
+                showCustomDial = false
+            }
+        )
+    }
+}
+
+@Composable
+internal fun ReopenCooldownCard(
+    cooldownSeconds: Int,
+    inheritedFromGroupName: String? = null,
+    inheritedSeconds: Int = 0,
+    onCooldownSecondsChange: (Int) -> Unit,
+    sectionTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    var showCustomDial by remember { mutableStateOf(false) }
+    var customUseSeconds by remember(cooldownSeconds) {
+        mutableStateOf(cooldownSeconds in 1 until 60 || (cooldownSeconds > 0 && cooldownSeconds % 60 != 0))
+    }
+    val presets = remember { listOf(0, 15, 30, 60, 300, 900, 1800) }
+
+    StillpointSurfaceCard(
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(sectionTestTag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Reopen Cooldown",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = when {
+                            cooldownSeconds > 0 ->
+                                "Wait ${DateUtils.formatCooldownSeconds(cooldownSeconds)} after closing before opening again"
+                            inheritedFromGroupName != null && inheritedSeconds > 0 ->
+                                "Inherits \"$inheritedFromGroupName\" cooldown (${DateUtils.formatCooldownSeconds(inheritedSeconds)})"
+                            else ->
+                                "Optional mandatory break after using before reopening"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                presets.forEach { sec ->
+                    StillpointFilterChip(
+                        selected = cooldownSeconds == sec,
+                        onClick = { onCooldownSecondsChange(sec) },
+                        label = {
+                            Text(
+                                text = when (sec) {
+                                    0 -> if (inheritedFromGroupName != null && inheritedSeconds > 0) "Group" else "Off"
+                                    else -> DateUtils.formatCooldownSeconds(sec)
+                                },
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        },
+                        modifier = Modifier.testTag("${sectionTestTag}_chip_$sec")
+                    )
+                }
+                val isCustom = cooldownSeconds > 0 && cooldownSeconds !in presets
+                StillpointFilterChip(
+                    selected = isCustom,
+                    onClick = { showCustomDial = true },
+                    label = {
+                        Text(
+                            text = if (isCustom) DateUtils.formatCooldownSeconds(cooldownSeconds) else "Custom",
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.testTag("${sectionTestTag}_custom")
+                )
+            }
+        }
+    }
+
+    if (showCustomDial) {
+        val dialConfig = if (customUseSeconds) {
+            DialPickerConfig(
+                title = "Reopen Cooldown",
+                subtitle = "Mandatory wait in seconds before reopening",
+                initialValue = (if (cooldownSeconds in 5..300) cooldownSeconds else 30),
+                minValue = 5,
+                maxValue = 300,
+                step = 5,
+                dialCycleUnits = 60,
+                unitSuffix = "sec",
+                valueFormatter = { DateUtils.formatCooldownSeconds(it) }
+            )
+        } else {
+            DialPickerConfig(
+                title = "Reopen Cooldown",
+                subtitle = "Mandatory wait in minutes before reopening",
+                initialValue = (cooldownSeconds / 60).coerceIn(1, 240),
+                minValue = 1,
+                maxValue = 240,
+                step = 1,
+                dialCycleUnits = 60,
+                unitSuffix = "min",
+                valueFormatter = { DateUtils.formatMinutes(it) }
+            )
+        }
+        CircularDialPickerDialog(
+            config = dialConfig,
+            topContent = {
+                StillpointSegmentedRow(
+                    options = listOf(
+                        StillpointSegmentOption(label = "Seconds", testTag = "${sectionTestTag}_unit_seconds"),
+                        StillpointSegmentOption(label = "Minutes", testTag = "${sectionTestTag}_unit_minutes")
+                    ),
+                    selectedIndex = if (customUseSeconds) 0 else 1,
+                    onSelect = { idx -> customUseSeconds = (idx == 0) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            onDismiss = { showCustomDial = false },
+            onConfirm = { picked ->
+                val resultSeconds = if (customUseSeconds) {
+                    picked.coerceIn(5, 14_400)
+                } else {
+                    (picked * 60).coerceIn(60, 14_400)
+                }
+                onCooldownSecondsChange(resultSeconds)
+                showCustomDial = false
+            }
+        )
+    }
+}
+
+

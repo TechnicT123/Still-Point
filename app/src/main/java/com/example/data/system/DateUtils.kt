@@ -79,6 +79,21 @@ object DateUtils {
         }
     }
 
+    fun formatCooldownSeconds(seconds: Int): String {
+        val safe = seconds.coerceAtLeast(0)
+        if (safe == 0) return "Off"
+        val hours = safe / 3600
+        val mins = (safe % 3600) / 60
+        val secs = safe % 60
+        return when {
+            hours > 0 && mins > 0 -> "${hours}h ${mins}m"
+            hours > 0 -> "${hours}h"
+            mins > 0 && secs > 0 -> "${mins}m ${secs}s"
+            mins > 0 -> "${mins}m"
+            else -> "${secs}s"
+        }
+    }
+
     fun formatCountdown(remainingSeconds: Long): String {
         val safe = remainingSeconds.coerceAtLeast(0L)
         val mins = safe / 60

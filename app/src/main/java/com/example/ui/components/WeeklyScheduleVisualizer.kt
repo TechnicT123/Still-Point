@@ -4,11 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -111,7 +111,6 @@ private fun formatDayRunsSummary(runs: List<TimelineRun>): String {
  * wrap-around and dual-colored split bars (top half gray, bottom half red) whenever Grayscale
  * and Full Block are both active simultaneously.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WeeklyScheduleVisualizer(
     rules: List<ScheduleTimeRule>,
@@ -173,12 +172,14 @@ fun WeeklyScheduleVisualizer(
                 }
             }
 
+            val dayLabelWidth = if (compact) 34.dp else 46.dp
+
             // Hour ticks header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(modifier = Modifier.width(if (compact) 30.dp else 38.dp))
+                Spacer(modifier = Modifier.width(dayLabelWidth))
                 Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -187,7 +188,10 @@ fun WeeklyScheduleVisualizer(
                         Text(
                             text = tick,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -238,7 +242,10 @@ fun WeeklyScheduleVisualizer(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            modifier = Modifier.width(if (compact) 30.dp else 38.dp)
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier.width(dayLabelWidth)
                         )
 
                         Canvas(
@@ -351,9 +358,12 @@ fun WeeklyScheduleVisualizer(
             }
 
             // Legend
-            FlowRow(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 VisualizerLegendDot(color = limitsActiveColor, label = "Limits Active")
                 VisualizerLegendDot(color = limitsDisabledColor, label = "Limits Disabled")
@@ -439,7 +449,10 @@ private fun VisualizerLegendDot(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -476,7 +489,10 @@ private fun VisualizerSplitLegendDot(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

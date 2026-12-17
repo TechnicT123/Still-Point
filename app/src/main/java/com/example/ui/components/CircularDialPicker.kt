@@ -58,8 +58,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.ui.theme.ClockDialReadoutStyle
@@ -149,6 +151,9 @@ fun DialMetricButton(
                     ),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                 )
             }
@@ -166,7 +171,8 @@ fun DialMetricButton(
 fun CircularDialPickerDialog(
     config: DialPickerConfig,
     onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit
+    onConfirm: (Int) -> Unit,
+    topContent: (@Composable () -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     var rawUnits by remember(config.initialValue) {
@@ -241,6 +247,8 @@ fun CircularDialPickerDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
+                topContent?.invoke()
+
                 // Clean tabular numeric readout card + steppers (tapping center opens keyboard input)
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -262,27 +270,53 @@ fun CircularDialPickerDialog(
                             Icon(Icons.Rounded.Remove, contentDescription = "Decrease")
                         }
 
+                        val readoutText = if (snappedValue == 0 && config.minValue == 0) {
+                            config.zeroLabel
+                        } else {
+                            config.valueFormatter(snappedValue)
+                        }
+                        val readoutStyle = when {
+                            readoutText.length >= 15 -> ClockDialReadoutStyle.copy(
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp
+                            )
+                            readoutText.length >= 11 -> ClockDialReadoutStyle.copy(
+                                fontSize = 20.sp,
+                                lineHeight = 26.sp
+                            )
+                            readoutText.length >= 8 -> ClockDialReadoutStyle.copy(
+                                fontSize = 25.sp,
+                                lineHeight = 30.sp
+                            )
+                            else -> ClockDialReadoutStyle
+                        }
+
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
+                                .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { showTypeInput = !showTypeInput }
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (snappedValue == 0 && config.minValue == 0) {
-                                    config.zeroLabel
-                                } else {
-                                    config.valueFormatter(snappedValue)
-                                },
-                                style = ClockDialReadoutStyle,
+                                text = readoutText,
+                                style = readoutStyle,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("dial_readout_text")
                             )
                             Text(
                                 text = if (showTypeInput) "Typing mode • Tap to close" else "Tap numbers to type",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -357,7 +391,14 @@ fun CircularDialPickerDialog(
                     StillpointFilterChip(
                         selected = snappedValue == 0,
                         onClick = { applySnapped(0) },
-                        label = { Text(config.zeroLabel) },
+                        label = {
+                            Text(
+                                text = config.zeroLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
                         modifier = Modifier.testTag("dial_unlimited_chip")
                     )
                 }

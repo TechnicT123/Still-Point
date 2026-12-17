@@ -72,11 +72,16 @@ data class StillpointSettings(
     val shieldMonitoringEnabled: Boolean = true,
     val blocksPausedStartedAtMillis: Long = 0L,
     val blocksPausedUntilMillis: Long = 0L,
+    val grayscalePausedStartedAtMillis: Long = 0L,
+    val grayscalePausedUntilMillis: Long = 0L,
     val floatingTimerPreferred: Boolean = true,
     val compactTimerOverlay: Boolean = false,
+    val floatingTimerScale: Float = DEFAULT_FLOATING_TIMER_SCALE,
+    val floatingTimerOpacity: Float = DEFAULT_FLOATING_TIMER_OPACITY,
     val mindfulPauseGloballyEnabled: Boolean = true,
     val mindfulPauseVisualStyle: String = MINDFUL_PAUSE_STYLE_PULSING_RING,
     val mindfulPausePresenceCheckEnabled: Boolean = false,
+    val mindfulPausePresenceCheckIntervalSeconds: Int = DEFAULT_PRESENCE_CHECK_INTERVAL_SECONDS,
     val defaultMindfulSessionMinutes: Int = DEFAULT_MINDFUL_SESSION_MINUTES,
     val mindfulPauseShowOpens: Boolean = true,
     val mindfulPauseShowTimeRemaining: Boolean = true,
@@ -107,6 +112,18 @@ data class StillpointSettings(
 ) {
     fun isBlocksPausedAt(nowMillis: Long = System.currentTimeMillis()): Boolean {
         return blocksPausedUntilMillis > nowMillis
+    }
+
+    fun isGrayscalePausedAt(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        return grayscalePausedUntilMillis > nowMillis
+    }
+
+    fun grayscalePausedRemainingSecondsAt(nowMillis: Long = System.currentTimeMillis()): Long {
+        return if (grayscalePausedUntilMillis > nowMillis) {
+            ((grayscalePausedUntilMillis - nowMillis) + 999L) / 1000L
+        } else {
+            0L
+        }
     }
 
     fun isAppPausedAt(packageName: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
@@ -213,6 +230,18 @@ data class StillpointSettings(
         const val DEFAULT_MINDFUL_SESSION_MINUTES = 10
         const val MIN_MINDFUL_SESSION_MINUTES = 1
         const val MAX_MINDFUL_SESSION_MINUTES = 60
+
+        const val DEFAULT_PRESENCE_CHECK_INTERVAL_SECONDS = 10
+        const val MIN_PRESENCE_CHECK_INTERVAL_SECONDS = 5
+        const val MAX_PRESENCE_CHECK_INTERVAL_SECONDS = 60
+
+        const val MIN_FLOATING_TIMER_SCALE = 0.75f
+        const val MAX_FLOATING_TIMER_SCALE = 1.45f
+        const val DEFAULT_FLOATING_TIMER_SCALE = 1.0f
+
+        const val MIN_FLOATING_TIMER_OPACITY = 0.30f
+        const val MAX_FLOATING_TIMER_OPACITY = 1.0f
+        const val DEFAULT_FLOATING_TIMER_OPACITY = 0.95f
     }
 }
 
@@ -223,11 +252,16 @@ class PreferencesRepository(private val context: Context) {
         val SHIELD_MONITORING_ENABLED = booleanPreferencesKey("shield_monitoring_enabled")
         val BLOCKS_PAUSED_STARTED_AT = longPreferencesKey("blocks_paused_started_at")
         val BLOCKS_PAUSED_UNTIL = longPreferencesKey("blocks_paused_until")
+        val GRAYSCALE_PAUSED_STARTED_AT = longPreferencesKey("grayscale_paused_started_at")
+        val GRAYSCALE_PAUSED_UNTIL = longPreferencesKey("grayscale_paused_until")
         val FLOATING_TIMER_PREFERRED = booleanPreferencesKey("floating_timer_preferred")
         val COMPACT_TIMER_OVERLAY = booleanPreferencesKey("compact_timer_overlay")
+        val FLOATING_TIMER_SCALE = floatPreferencesKey("floating_timer_scale")
+        val FLOATING_TIMER_OPACITY = floatPreferencesKey("floating_timer_opacity")
         val MINDFUL_PAUSE_GLOBALLY_ENABLED = booleanPreferencesKey("mindful_pause_globally_enabled")
         val MINDFUL_PAUSE_VISUAL_STYLE = stringPreferencesKey("mindful_pause_visual_style")
         val MINDFUL_PAUSE_PRESENCE_CHECK_ENABLED = booleanPreferencesKey("mindful_pause_presence_check_enabled")
+        val MINDFUL_PAUSE_PRESENCE_CHECK_INTERVAL_SECONDS = intPreferencesKey("mindful_pause_presence_check_interval_seconds")
         val DEFAULT_MINDFUL_SESSION_MINUTES = intPreferencesKey("default_mindful_session_minutes")
         val MINDFUL_PAUSE_SHOW_OPENS = booleanPreferencesKey("mindful_pause_show_opens")
         val MINDFUL_PAUSE_SHOW_TIME_REMAINING = booleanPreferencesKey("mindful_pause_show_time_remaining")
@@ -328,12 +362,32 @@ class PreferencesRepository(private val context: Context) {
             shieldMonitoringEnabled = prefs[Keys.SHIELD_MONITORING_ENABLED] ?: true,
             blocksPausedStartedAtMillis = prefs[Keys.BLOCKS_PAUSED_STARTED_AT] ?: 0L,
             blocksPausedUntilMillis = prefs[Keys.BLOCKS_PAUSED_UNTIL] ?: 0L,
+            grayscalePausedStartedAtMillis = prefs[Keys.GRAYSCALE_PAUSED_STARTED_AT] ?: 0L,
+            grayscalePausedUntilMillis = prefs[Keys.GRAYSCALE_PAUSED_UNTIL] ?: 0L,
             floatingTimerPreferred = prefs[Keys.FLOATING_TIMER_PREFERRED] ?: true,
             compactTimerOverlay = prefs[Keys.COMPACT_TIMER_OVERLAY] ?: false,
+            floatingTimerScale = (prefs[Keys.FLOATING_TIMER_SCALE]
+                ?: StillpointSettings.DEFAULT_FLOATING_TIMER_SCALE)
+                .coerceIn(
+                    StillpointSettings.MIN_FLOATING_TIMER_SCALE,
+                    StillpointSettings.MAX_FLOATING_TIMER_SCALE
+                ),
+            floatingTimerOpacity = (prefs[Keys.FLOATING_TIMER_OPACITY]
+                ?: StillpointSettings.DEFAULT_FLOATING_TIMER_OPACITY)
+                .coerceIn(
+                    StillpointSettings.MIN_FLOATING_TIMER_OPACITY,
+                    StillpointSettings.MAX_FLOATING_TIMER_OPACITY
+                ),
             mindfulPauseGloballyEnabled = prefs[Keys.MINDFUL_PAUSE_GLOBALLY_ENABLED] ?: true,
             mindfulPauseVisualStyle = prefs[Keys.MINDFUL_PAUSE_VISUAL_STYLE]
                 ?: StillpointSettings.MINDFUL_PAUSE_STYLE_PULSING_RING,
             mindfulPausePresenceCheckEnabled = prefs[Keys.MINDFUL_PAUSE_PRESENCE_CHECK_ENABLED] ?: false,
+            mindfulPausePresenceCheckIntervalSeconds = (prefs[Keys.MINDFUL_PAUSE_PRESENCE_CHECK_INTERVAL_SECONDS]
+                ?: StillpointSettings.DEFAULT_PRESENCE_CHECK_INTERVAL_SECONDS)
+                .coerceIn(
+                    StillpointSettings.MIN_PRESENCE_CHECK_INTERVAL_SECONDS,
+                    StillpointSettings.MAX_PRESENCE_CHECK_INTERVAL_SECONDS
+                ),
             defaultMindfulSessionMinutes = (prefs[Keys.DEFAULT_MINDFUL_SESSION_MINUTES]
                 ?: StillpointSettings.DEFAULT_MINDFUL_SESSION_MINUTES)
                 .coerceIn(
@@ -433,12 +487,40 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setGrayscalePausedUntil(untilMillis: Long, startedAtMillis: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { prefs ->
+            if (untilMillis > 0L) {
+                prefs[Keys.GRAYSCALE_PAUSED_STARTED_AT] = startedAtMillis
+                prefs[Keys.GRAYSCALE_PAUSED_UNTIL] = untilMillis
+            } else {
+                prefs.remove(Keys.GRAYSCALE_PAUSED_STARTED_AT)
+                prefs.remove(Keys.GRAYSCALE_PAUSED_UNTIL)
+            }
+        }
+    }
+
     suspend fun setFloatingTimerPreferred(enabled: Boolean) {
         context.dataStore.edit { it[Keys.FLOATING_TIMER_PREFERRED] = enabled }
     }
 
     suspend fun setCompactTimerOverlay(enabled: Boolean) {
         context.dataStore.edit { it[Keys.COMPACT_TIMER_OVERLAY] = enabled }
+    }
+
+    suspend fun setFloatingTimerScale(scale: Float) {
+        val safe = scale.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_SCALE,
+            StillpointSettings.MAX_FLOATING_TIMER_SCALE
+        )
+        context.dataStore.edit { it[Keys.FLOATING_TIMER_SCALE] = safe }
+    }
+
+    suspend fun setFloatingTimerOpacity(opacity: Float) {
+        val safe = opacity.coerceIn(
+            StillpointSettings.MIN_FLOATING_TIMER_OPACITY,
+            StillpointSettings.MAX_FLOATING_TIMER_OPACITY
+        )
+        context.dataStore.edit { it[Keys.FLOATING_TIMER_OPACITY] = safe }
     }
 
     suspend fun setMindfulPauseGloballyEnabled(enabled: Boolean) {
@@ -787,6 +869,51 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setMindfulPauseShowTotalScreenTime(enabled: Boolean) {
         context.dataStore.edit { it[Keys.MINDFUL_PAUSE_SHOW_TOTAL_SCREEN_TIME] = enabled }
+    }
+
+    suspend fun setMindfulPausePresenceCheckIntervalSeconds(seconds: Int) {
+        val safe = seconds.coerceIn(
+            StillpointSettings.MIN_PRESENCE_CHECK_INTERVAL_SECONDS,
+            StillpointSettings.MAX_PRESENCE_CHECK_INTERVAL_SECONDS
+        )
+        context.dataStore.edit { it[Keys.MINDFUL_PAUSE_PRESENCE_CHECK_INTERVAL_SECONDS] = safe }
+    }
+
+    /**
+     * Resets all configurable settings back to their defaults without deleting
+     * the user's app/website limits, groups, schedules, or onboarding state.
+     */
+    suspend fun resetAllSettingsToDefaults() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.DAILY_GOAL_MINUTES)
+            prefs.remove(Keys.SHIELD_MONITORING_ENABLED)
+            prefs.remove(Keys.FLOATING_TIMER_PREFERRED)
+            prefs.remove(Keys.COMPACT_TIMER_OVERLAY)
+            prefs.remove(Keys.FLOATING_TIMER_SCALE)
+            prefs.remove(Keys.FLOATING_TIMER_OPACITY)
+            prefs.remove(Keys.MINDFUL_PAUSE_GLOBALLY_ENABLED)
+            prefs.remove(Keys.MINDFUL_PAUSE_VISUAL_STYLE)
+            prefs.remove(Keys.MINDFUL_PAUSE_PRESENCE_CHECK_ENABLED)
+            prefs.remove(Keys.MINDFUL_PAUSE_PRESENCE_CHECK_INTERVAL_SECONDS)
+            prefs.remove(Keys.DEFAULT_MINDFUL_SESSION_MINUTES)
+            prefs.remove(Keys.MINDFUL_PAUSE_SHOW_OPENS)
+            prefs.remove(Keys.MINDFUL_PAUSE_SHOW_TIME_REMAINING)
+            prefs.remove(Keys.MINDFUL_PAUSE_SHOW_TOTAL_SCREEN_TIME)
+            prefs.remove(Keys.THEME_PRESET)
+            prefs.remove(Keys.THEME_DARK_MODE)
+            prefs.remove(Keys.CUSTOM_ACCENT_COLOR_ARGB)
+            prefs.remove(Keys.ANIMATION_SPEED)
+            prefs.remove(Keys.ANIMATION_SPEED_MULTIPLIER)
+            prefs.remove(Keys.AERO_ANIMATED_BUBBLES)
+            prefs.remove(Keys.PAUSE_BLOCKS_DIFFICULTY)
+            prefs.remove(Keys.PAUSE_BLOCKS_DISABLED)
+            prefs.remove(Keys.PAUSE_REQUIRE_WAIT)
+            prefs.remove(Keys.PAUSE_REQUIRE_PHRASE)
+            prefs.remove(Keys.PAUSE_REQUIRE_PASSCODE)
+            prefs.remove(Keys.PAUSE_WAIT_SECONDS)
+            prefs.remove(Keys.PAUSE_CUSTOM_PHRASE)
+            prefs.remove(Keys.IGNORED_OVERVIEW_PACKAGES)
+        }
     }
 
     suspend fun setAppGuardSelectionMode(

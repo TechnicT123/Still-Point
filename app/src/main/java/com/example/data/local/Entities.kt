@@ -14,8 +14,18 @@ data class AppGroupEntity(
     val isEnabled: Boolean = true,
     val grayscaleEnabled: Boolean = false,
     val lockAfterDailyGoal: Boolean = false,
+    val fixedSessionMinutes: Int = 0,      // 0 = ask duration on mindful pause; >0 = locked preset length
+    val reopenCooldownMinutes: Int = 0,    // legacy minutes mirror for compatibility
+    val reopenCooldownSeconds: Int = 0,    // 0 = off; >0 = wait seconds after closing app/site before reopening
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    val effectiveReopenCooldownSeconds: Int
+        get() = when {
+            reopenCooldownSeconds > 0 -> reopenCooldownSeconds
+            reopenCooldownMinutes > 0 -> reopenCooldownMinutes * 60
+            else -> 0
+        }
+}
 
 @Entity(
     tableName = "app_rules",
@@ -41,12 +51,23 @@ data class AppRuleEntity(
     val isManuallyBlocked: Boolean = false,
     val grayscaleEnabled: Boolean = false,
     val grayscaleExemptFromGroup: Boolean = false,
+    val fixedSessionMinutes: Int = 0,      // 0 = inherit group or ask each time; >0 = locked preset length
+    val reopenCooldownMinutes: Int = 0,    // legacy minutes mirror for compatibility
+    val reopenCooldownSeconds: Int = 0,    // 0 = inherit group or off; >0 = wait seconds before reopening
+    val reopenCooldownUntilMillis: Long = 0L,
     val opensToday: Int = 0,
     val minutesUsedToday: Int = 0,
     val pausesCompletedToday: Int = 0,
     val pausesResistedToday: Int = 0,
     val lastResetDate: String = ""
-)
+) {
+    val effectiveReopenCooldownSeconds: Int
+        get() = when {
+            reopenCooldownSeconds > 0 -> reopenCooldownSeconds
+            reopenCooldownMinutes > 0 -> reopenCooldownMinutes * 60
+            else -> 0
+        }
+}
 
 @Entity(
     tableName = "blocked_websites",
@@ -67,6 +88,8 @@ data class BlockedWebsiteEntity(
     val isEnabled: Boolean = true,
     val isManuallyBlocked: Boolean = false,
     val grayscaleEnabled: Boolean = false,
+    val reopenCooldownSeconds: Int = 0,  // 0 = inherit group or off; >0 = wait seconds before reopening
+    val reopenCooldownUntilMillis: Long = 0L,
     val opensToday: Int = 0,
     val minutesUsedToday: Int = 0,
     val pausesCompletedToday: Int = 0,

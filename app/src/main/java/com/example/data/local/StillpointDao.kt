@@ -32,6 +32,9 @@ interface StillpointDao {
     @Query("UPDATE app_groups SET lockAfterDailyGoal = :locked WHERE id = :groupId")
     suspend fun setGroupLockAfterDailyGoal(groupId: Long, locked: Boolean)
 
+    @Query("DELETE FROM app_groups")
+    suspend fun clearAllGroups()
+
     // --- App Rules ---
     @Query("SELECT * FROM app_rules ORDER BY appName ASC")
     fun observeAppRules(): Flow<List<AppRuleEntity>>
@@ -57,12 +60,18 @@ interface StillpointDao {
     @Query("DELETE FROM app_rules WHERE groupId = :groupId")
     suspend fun deleteAppRulesInGroup(groupId: Long)
 
+    @Query("DELETE FROM app_rules")
+    suspend fun clearAllAppRules()
+
     @Query(
         "UPDATE app_rules SET opensToday = 0, minutesUsedToday = 0, " +
-            "pausesCompletedToday = 0, pausesResistedToday = 0, lastResetDate = :dateKey " +
+            "pausesCompletedToday = 0, pausesResistedToday = 0, reopenCooldownUntilMillis = 0, lastResetDate = :dateKey " +
             "WHERE lastResetDate != :dateKey"
     )
     suspend fun resetDailyCountersForRules(dateKey: String)
+
+    @Query("UPDATE app_rules SET reopenCooldownUntilMillis = :untilMillis WHERE packageName = :packageName")
+    suspend fun setReopenCooldownUntil(packageName: String, untilMillis: Long)
 
     @Query(
         "UPDATE app_rules SET " +
@@ -115,6 +124,9 @@ interface StillpointDao {
     @Query("SELECT * FROM blocked_websites WHERE isEnabled = 1")
     fun observeEnabledBlockedWebsites(): Flow<List<BlockedWebsiteEntity>>
 
+    @Query("SELECT * FROM blocked_websites ORDER BY category ASC, domain ASC")
+    suspend fun getAllBlockedWebsitesOnce(): List<BlockedWebsiteEntity>
+
     @Query("SELECT * FROM blocked_websites WHERE isEnabled = 1")
     suspend fun getEnabledBlockedWebsitesOnce(): List<BlockedWebsiteEntity>
 
@@ -142,12 +154,18 @@ interface StillpointDao {
     @Query("DELETE FROM blocked_websites WHERE domain = :domain")
     suspend fun deleteBlockedWebsiteByDomain(domain: String)
 
+    @Query("DELETE FROM blocked_websites")
+    suspend fun clearAllBlockedWebsites()
+
     @Query(
         "UPDATE blocked_websites SET blockedCountToday = 0, minutesUsedToday = 0, " +
-            "opensToday = 0, pausesCompletedToday = 0, pausesResistedToday = 0, lastResetDate = :dateKey " +
+            "opensToday = 0, pausesCompletedToday = 0, pausesResistedToday = 0, reopenCooldownUntilMillis = 0, lastResetDate = :dateKey " +
             "WHERE lastResetDate != :dateKey"
     )
     suspend fun resetDailyWebsiteCounts(dateKey: String)
+
+    @Query("UPDATE blocked_websites SET reopenCooldownUntilMillis = :untilMillis WHERE domain = :domain")
+    suspend fun setWebsiteReopenCooldownUntil(domain: String, untilMillis: Long)
 
     @Query(
         "UPDATE blocked_websites SET " +
@@ -276,6 +294,9 @@ interface StillpointDao {
     @Query("DELETE FROM blocking_schedules WHERE id = :id")
     suspend fun deleteScheduleById(id: Long)
 
+    @Query("DELETE FROM blocking_schedules")
+    suspend fun clearAllSchedules()
+
     // --- Focus Presets ---
     @Query("SELECT * FROM focus_presets ORDER BY createdAt ASC")
     fun observeFocusPresets(): Flow<List<FocusPresetEntity>>
@@ -288,4 +309,7 @@ interface StillpointDao {
 
     @Query("DELETE FROM focus_presets WHERE id = :id")
     suspend fun deleteFocusPresetById(id: Long)
+
+    @Query("DELETE FROM focus_presets")
+    suspend fun clearAllFocusPresets()
 }

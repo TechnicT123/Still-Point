@@ -28,10 +28,11 @@ class MiniCircularTimerView(context: Context) : View(context) {
     private var warningState: Boolean = false
     private var accentColorInt: Int = DEFAULT_ACCENT_COLOR
     private var aeroGlassStyle: Boolean = false
+    private var overlayScale: Float = 1.0f
 
-    private val sizePx = dp(58f).toInt()
-    private val strokePx = dp(4f)
-    private val borderPx = dp(1.25f)
+    private var sizePx = dp(58f).toInt()
+    private var strokePx = dp(4f)
+    private var borderPx = dp(1.25f)
     private val arcRect = RectF()
     private val glossRect = RectF()
 
@@ -86,10 +87,14 @@ class MiniCircularTimerView(context: Context) : View(context) {
         progress: Float,
         isWarning: Boolean,
         accentColor: Int = DEFAULT_ACCENT_COLOR,
-        isAeroStyle: Boolean = false
+        isAeroStyle: Boolean = false,
+        scale: Float = 1.0f
     ) {
         val safeProgress = if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
-        if (countdownText == countdown &&
+        val safeScale = if (scale.isNaN() || scale.isInfinite()) 1.0f else scale.coerceIn(0.75f, 1.45f)
+        val scaleChanged = kotlin.math.abs(overlayScale - safeScale) > 0.005f
+        if (!scaleChanged &&
+            countdownText == countdown &&
             progressFraction == safeProgress &&
             warningState == isWarning &&
             accentColorInt == accentColor &&
@@ -102,6 +107,15 @@ class MiniCircularTimerView(context: Context) : View(context) {
         warningState = isWarning
         accentColorInt = accentColor
         aeroGlassStyle = isAeroStyle
+        if (scaleChanged) {
+            overlayScale = safeScale
+            sizePx = dp(58f * overlayScale).toInt().coerceAtLeast(dp(42f).toInt())
+            strokePx = dp(4f * overlayScale)
+            borderPx = dp(1.25f * overlayScale)
+            outerBorderPaint.strokeWidth = borderPx
+            trackPaint.strokeWidth = strokePx
+            progressPaint.strokeWidth = strokePx
+        }
 
         val ringColor = if (isWarning) WARNING_ACCENT_COLOR else accentColor
         progressPaint.color = ringColor
@@ -115,9 +129,13 @@ class MiniCircularTimerView(context: Context) : View(context) {
             backgroundPaint.color = ColorUtils.blendARGB("#EE0D1916".toColorInt(), accentColor, 0.10f)
         }
         textPaint.color = if (isWarning) "#FFB591".toColorInt() else Color.WHITE
-        textPaint.textSize = if (countdown.length > 5) sp(10.5f) else sp(12.5f)
+        val baseSp = if (countdown.length > 5) 10.5f else 12.5f
+        textPaint.textSize = sp(baseSp * overlayScale)
         contentDescription = "Remaining time $countdown. Double-tap to hide for 10 seconds."
         updateAeroShaders(width.toFloat(), height.toFloat())
+        if (scaleChanged) {
+            requestLayout()
+        }
         invalidate()
     }
 
@@ -151,6 +169,7 @@ class MiniCircularTimerView(context: Context) : View(context) {
     internal fun currentCountdown(): String = countdownText
     internal fun currentProgress(): Float = progressFraction
     internal fun isWarningState(): Boolean = warningState
+    internal fun currentScale(): Float = overlayScale
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(sizePx, sizePx)
@@ -181,7 +200,7 @@ class MiniCircularTimerView(context: Context) : View(context) {
 
         canvas.drawCircle(cx, cy, radius, outerBorderPaint)
 
-        val ringInset = borderPx + dp(3.5f) + strokePx / 2f
+        val ringInset = borderPx + dp(3.5f * overlayScale) + strokePx / 2f
         arcRect.set(ringInset, ringInset, w - ringInset, h - ringInset)
         canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
 

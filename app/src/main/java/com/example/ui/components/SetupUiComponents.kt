@@ -235,6 +235,7 @@ private fun FullScreenSetupScaffold(
     }
 
     StillpointAppBackdrop(
+        enableScrollParallax = false,
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {

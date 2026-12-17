@@ -16,8 +16,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -127,11 +125,13 @@ fun LimitsScreen(
         excludedPackages: Set<String>,
         grayscaleEnabled: Boolean,
         lockAfterDailyGoal: Boolean,
+        fixedSessionMinutes: Int,
+        reopenCooldownSeconds: Int,
         onSaved: (Long) -> Unit
     ) -> Unit,
     onDeleteGroup: (groupId: Long, deleteSubLimits: Boolean) -> Unit,
     onApplyAppChecklist: (allAppsExcept: Boolean, selectedPackages: Set<String>, targetGroupId: Long?) -> Unit,
-    onSaveAppRule: (String, String, Long?, Int, Int, Int, Boolean, Boolean, Boolean, Boolean) -> Unit,
+    onSaveAppRule: (String, String, Long?, Int, Int, Int, Boolean, Boolean, Boolean, Boolean, Int, Int) -> Unit,
     onToggleManualBlock: (AppRuleEntity) -> Unit,
     onRemoveAppRule: (String) -> Unit,
     onTestAppGate: (String) -> Unit,
@@ -144,7 +144,8 @@ fun LimitsScreen(
         maxDailyOpens: Int,
         isManuallyBlocked: Boolean,
         mindfulPauseEnabled: Boolean,
-        grayscaleEnabled: Boolean
+        grayscaleEnabled: Boolean,
+        reopenCooldownSeconds: Int
     ) -> Unit,
     onToggleWebsiteManualBlock: (BlockedWebsiteEntity) -> Unit,
     onDeleteWebsite: (Long) -> Unit,
@@ -457,25 +458,32 @@ fun LimitsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             StillpointButton(
                                 onClick = {
                                     onRefreshApps()
                                     editingGroupWithUsage = null
                                     showGroupSetupSheet = true
                                 },
-                                modifier = Modifier.testTag("empty_new_group_button")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("empty_new_group_button")
                             ) {
-                                Text("New Group")
+                                Text("New Group", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             StillpointOutlinedButton(
                                 onClick = {
                                     onRefreshApps()
                                     showSingleAppPickerModal = true
                                 },
-                                modifier = Modifier.testTag("empty_add_app_button")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("empty_add_app_button")
                             ) {
-                                Text("Add Single App")
+                                Text("Single App", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -841,7 +849,7 @@ fun LimitsScreen(
                 showGroupSetupSheet = false
                 editingGroupWithUsage = null
             },
-            onSaveGroupWithMembers = { id, name, limitMinutes, colorArgb, chosenApps, chosenWebIds, newDomains, allAppsExcept, excludedPackages, grayscaleEnabled, lockAfterDailyGoal ->
+            onSaveGroupWithMembers = { id, name, limitMinutes, colorArgb, chosenApps, chosenWebIds, newDomains, allAppsExcept, excludedPackages, grayscaleEnabled, lockAfterDailyGoal, fixedSessionMinutes, reopenCooldownSeconds ->
                 val pendingSchedules = stagedSchedulesToCommit
                 val safeApps = if (creatingNewWhileLocked) {
                     chosenApps.filterNot { it.packageName in lockedExistingPackages }
@@ -867,7 +875,9 @@ fun LimitsScreen(
                     safeAllAppsExcept,
                     excludedPackages,
                     grayscaleEnabled,
-                    lockAfterDailyGoal
+                    lockAfterDailyGoal,
+                    fixedSessionMinutes,
+                    reopenCooldownSeconds
                 ) { savedId ->
                     pendingSchedules.forEach { sched ->
                         onSaveSchedule(
@@ -1004,6 +1014,8 @@ fun LimitsScreen(
         val initialManualBlock = activeEditRule?.rule?.isManuallyBlocked ?: false
         val initialGrayscale = activeEditRule?.rule?.grayscaleEnabled ?: false
         val initialGrayscaleExempt = activeEditRule?.rule?.grayscaleExemptFromGroup ?: false
+        val initialFixedSessionMinutes = activeEditRule?.rule?.fixedSessionMinutes ?: 0
+        val initialReopenCooldownSeconds = activeEditRule?.rule?.effectiveReopenCooldownSeconds ?: 0
 
         val appSchedules = remember(uiState.schedules, pkg) {
             uiState.schedules.filter { pkg in DateUtils.parseStringCsv(it.targetPackagesCsv) }
@@ -1021,6 +1033,8 @@ fun LimitsScreen(
             initialManuallyBlocked = initialManualBlock,
             initialGrayscaleEnabled = initialGrayscale,
             initialGrayscaleExemptFromGroup = initialGrayscaleExempt,
+            initialFixedSessionMinutes = initialFixedSessionMinutes,
+            initialReopenCooldownSeconds = initialReopenCooldownSeconds,
             isExisting = activeEditRule != null,
             uiState = uiState,
             appsProvider = appsProvider,
@@ -1063,8 +1077,21 @@ fun LimitsScreen(
                 editingRuleEval = null
                 prefillNewApp = null
             },
-            onSave = { grpId, indLimit, pauseSec, maxOpens, completelyBlocked, pauseEnabled, grayscaleEnabled, grayscaleExemptFromGroup ->
-                onSaveAppRule(pkg, name, grpId, indLimit, pauseSec, maxOpens, completelyBlocked, pauseEnabled, grayscaleEnabled, grayscaleExemptFromGroup)
+            onSave = { grpId, indLimit, pauseSec, maxOpens, completelyBlocked, pauseEnabled, grayscaleEnabled, grayscaleExemptFromGroup, fixedSessionMinutes, reopenCooldownSeconds ->
+                onSaveAppRule(
+                    pkg,
+                    name,
+                    grpId,
+                    indLimit,
+                    pauseSec,
+                    maxOpens,
+                    completelyBlocked,
+                    pauseEnabled,
+                    grayscaleEnabled,
+                    grayscaleExemptFromGroup,
+                    fixedSessionMinutes,
+                    reopenCooldownSeconds
+                )
                 editingRuleEval = null
                 prefillNewApp = null
             },
@@ -1133,7 +1160,7 @@ fun LimitsScreen(
                 showWebsiteDialog = false
                 editingWebsite = null
             },
-            onSaveWebsiteRule = { existingId, rawDomain, grpId, indLimit, pauseSec, maxOpens, manualBlock, pauseEnabled, grayscaleEnabled ->
+            onSaveWebsiteRule = { existingId, rawDomain, grpId, indLimit, pauseSec, maxOpens, manualBlock, pauseEnabled, grayscaleEnabled, reopenCooldownSeconds ->
                 val normalizedDom = rawDomain.trim()
                     .lowercase()
                     .removePrefix("https://")
@@ -1152,7 +1179,8 @@ fun LimitsScreen(
                         maxOpens,
                         manualBlock,
                         pauseEnabled,
-                        grayscaleEnabled
+                        grayscaleEnabled,
+                        reopenCooldownSeconds
                     )
                 }
                 if (isLocked && (existingId != null || existingDomainMatch != null)) {
@@ -1303,7 +1331,7 @@ private fun QuickCreatePill(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupDetailCard(
     groupWithUsage: GroupWithUsage,
@@ -1488,7 +1516,13 @@ private fun GroupDetailCard(
 
             if (groupPausedRemainingSeconds > 0L || groupWithUsage.activeFullBlockSchedule != null || hasLimitsActiveSchedules) {
                 Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (groupPausedRemainingSeconds > 0L) {
                         Surface(
                             shape = RoundedCornerShape(50),
@@ -1499,6 +1533,8 @@ private fun GroupDetailCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -1513,6 +1549,8 @@ private fun GroupDetailCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -1534,6 +1572,8 @@ private fun GroupDetailCard(
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -1694,18 +1734,21 @@ private fun GroupDetailCard(
                                     }
                                 }
                             }
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StillpointTextButton(onClick = onAddAppsToGroup) {
-                                    Text("+ Apps", maxLines = 1)
+                                    Text("+ Apps", maxLines = 1, softWrap = false)
                                 }
                                 StillpointTextButton(
                                     onClick = onAddWebsiteToGroup,
                                     modifier = Modifier.testTag("add_website_to_group_${groupWithUsage.group.id}")
                                 ) {
-                                    Text("+ Site", maxLines = 1)
+                                    Text("+ Site", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -1851,13 +1894,17 @@ private fun GroupDetailCard(
                                                 ) {
                                                     val badgeLabel = DateUtils.formatScheduleModeBadge(sched)
                                                     val hasFullBlockDays = DateUtils.hasAnyDayWithMode(sched, DayScheduleRuleMode.FULL_BLOCK)
-                                                    FlowRow(
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                        verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Text(
                                                             text = sched.name,
-                                                            style = MaterialTheme.typography.labelLarge
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f, fill = false)
                                                         )
                                                         Surface(
                                                             shape = RoundedCornerShape(50),
@@ -1875,6 +1922,8 @@ private fun GroupDetailCard(
                                                                 } else {
                                                                     MaterialTheme.colorScheme.onSecondaryContainer
                                                                 },
+                                                                maxLines = 1,
+                                                                softWrap = false,
                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                             )
                                                         }
@@ -2045,6 +2094,16 @@ private fun AppRuleRow(
                             text = "Locked • Daily screen time goal reached",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    evaluation.blockReason == BlockReason.REOPEN_COOLDOWN -> {
+                        Text(
+                            text = "Cooldown • ${DateUtils.formatCountdown(evaluation.reopenCooldownRemainingSeconds)} left",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.tertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2243,6 +2302,15 @@ private fun WebsiteRuleRow(
                             text = "Locked • Daily screen time goal reached",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    evaluation.blockReason == BlockReason.REOPEN_COOLDOWN && evaluation.reopenCooldownRemainingSeconds > 0L -> {
+                        Text(
+                            text = "Cooldown • ${DateUtils.formatCountdown(evaluation.reopenCooldownRemainingSeconds)} left",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

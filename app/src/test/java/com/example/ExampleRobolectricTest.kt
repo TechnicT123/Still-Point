@@ -636,14 +636,14 @@ class ExampleRobolectricTest {
                 com.example.ui.screens.LimitsScreen(
                     uiState = state,
                     appsProvider = InstalledAppsProvider(context),
-                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onDeleteGroup = { _, _ -> },
                     onApplyAppChecklist = { _, _, _ -> },
-                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleManualBlock = {},
                     onRemoveAppRule = {},
                     onTestAppGate = {},
-                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _ -> },
+                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleWebsiteManualBlock = {},
                     onDeleteWebsite = {},
                     onAddWebsitePack = { _, _ -> },
@@ -695,7 +695,7 @@ class ExampleRobolectricTest {
                     uiState = state,
                     appsProvider = InstalledAppsProvider(context),
                     onDismiss = {},
-                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _ -> }
+                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }
         }
@@ -858,7 +858,7 @@ class ExampleRobolectricTest {
                     onRequestEndFocusEarly = {},
                     onSaveFocusPreset = {},
                     onDeleteFocusPreset = {},
-                    onSaveFocusGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
+                    onSaveFocusGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }
         }
@@ -1039,7 +1039,7 @@ class ExampleRobolectricTest {
                     appsProvider = InstalledAppsProvider(context),
                     onCommitStagedSchedules = { committedSchedules = it },
                     onDismiss = {},
-                    onSaveGroupWithMembers = { _, name, _, _, _, _, _, _, _, _, _ -> savedGroupName = name }
+                    onSaveGroupWithMembers = { _, name, _, _, _, _, _, _, _, _, _, _, _ -> savedGroupName = name }
                 )
             }
         }
@@ -1107,7 +1107,7 @@ class ExampleRobolectricTest {
                     appsProvider = InstalledAppsProvider(context),
                     onCommitStagedSchedules = { committedSchedules = it },
                     onDismiss = {},
-                    onSave = { _, _, _, _, _, _, _, _ -> savedRule = true },
+                    onSave = { _, _, _, _, _, _, _, _, _, _ -> savedRule = true },
                     onRemove = {}
                 )
             }
@@ -1287,14 +1287,14 @@ class ExampleRobolectricTest {
                 com.example.ui.screens.LimitsScreen(
                     uiState = state,
                     appsProvider = InstalledAppsProvider(context),
-                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onDeleteGroup = { _, _ -> },
                     onApplyAppChecklist = { _, _, _ -> },
-                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleManualBlock = {},
                     onRemoveAppRule = {},
                     onTestAppGate = {},
-                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _ -> },
+                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleWebsiteManualBlock = {},
                     onDeleteWebsite = {},
                     onAddWebsitePack = { _, _ -> },
@@ -1336,7 +1336,7 @@ class ExampleRobolectricTest {
                     uiState = state,
                     appsProvider = InstalledAppsProvider(context),
                     onDismiss = {},
-                    onSaveGroupWithMembers = { _, _, _, colorArgb, _, _, _, _, _, _, _ -> savedColor = colorArgb }
+                    onSaveGroupWithMembers = { _, _, _, colorArgb, _, _, _, _, _, _, _, _, _ -> savedColor = colorArgb }
                 )
             }
         }
@@ -1394,7 +1394,7 @@ class ExampleRobolectricTest {
                     onRequestEndFocusEarly = {},
                     onSaveFocusPreset = { savedPreset = it },
                     onDeleteFocusPreset = {},
-                    onSaveFocusGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
+                    onSaveFocusGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }
         }
@@ -1714,14 +1714,14 @@ class ExampleRobolectricTest {
                 com.example.ui.screens.LimitsScreen(
                     uiState = state,
                     appsProvider = InstalledAppsProvider(context),
-                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onDeleteGroup = { id, deleteSub -> deletedPair = id to deleteSub },
                     onApplyAppChecklist = { _, _, _ -> },
-                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleManualBlock = {},
                     onRemoveAppRule = {},
                     onTestAppGate = {},
-                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _ -> },
+                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleWebsiteManualBlock = {},
                     onDeleteWebsite = {},
                     onAddWebsitePack = { _, _ -> },
@@ -1810,11 +1810,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `focus and blocks paused notifications include status Stop Focus Pomodoro Skip Ahead and Enable Blocks actions`() {
+    fun `focus and blocks paused notifications prevent stopping focus from drawer while keeping Break Skip to Focus and Enable Blocks`() {
         val controller = org.robolectric.Robolectric.buildService(SessionTimerService::class.java).create()
         val service = controller.get()
 
-        // 1. Pomodoro Work notification -> has both "Skip to Break" and "Stop Focus"
+        // 1. Pomodoro Work notification -> MUST NOT expose "Stop Focus" or "Skip to Break"
         val pomoWork = com.example.data.local.FocusModePrefs(
             label = "Study Sprint",
             startedAtMillis = System.currentTimeMillis(),
@@ -1828,17 +1828,18 @@ class ExampleRobolectricTest {
             pomodoroBreakMinutes = 5
         )
         val pomoWorkNotif = service.buildFocusModeNotification(pomoWork, 1500L)
-        val workActionTitles = pomoWorkNotif.actions.map { it.title.toString() }
-        assertTrue("Expected Skip to Break action, got $workActionTitles", "Skip to Break" in workActionTitles)
-        assertTrue("Expected Stop Focus action, got $workActionTitles", "Stop Focus" in workActionTitles)
+        val workActionTitles = pomoWorkNotif.actions?.map { it.title.toString() }.orEmpty()
+        assertFalse("Stop Focus must not appear in notification drawer, got $workActionTitles", "Stop Focus" in workActionTitles)
+        assertFalse("Skip to Break must not appear in notification drawer, got $workActionTitles", "Skip to Break" in workActionTitles)
+        assertTrue("Focus notification must remain ongoing", (pomoWorkNotif.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0)
 
-        // 2. Pomodoro Break notification -> has "Skip to Focus" and "Stop Focus"
+        // 2. Pomodoro Break notification -> allows "Skip to Focus" (tightening focus) but NOT "Stop Focus"
         val pomoBreakNotif = service.buildFocusModeNotification(pomoWork.copy(isBreakPhase = true), 300L)
-        val breakActionTitles = pomoBreakNotif.actions.map { it.title.toString() }
+        val breakActionTitles = pomoBreakNotif.actions?.map { it.title.toString() }.orEmpty()
         assertTrue("Expected Skip to Focus action, got $breakActionTitles", "Skip to Focus" in breakActionTitles)
-        assertTrue("Expected Stop Focus action, got $breakActionTitles", "Stop Focus" in breakActionTitles)
+        assertFalse("Stop Focus must not appear in notification drawer, got $breakActionTitles", "Stop Focus" in breakActionTitles)
 
-        // 3. Fixed Focus notification -> has "Stop Focus" (no Pomodoro skip)
+        // 3. Fixed Focus notification -> NO stop or skip actions at all
         val fixedFocus = com.example.data.local.FocusModePrefs(
             label = "Deep Work",
             startedAtMillis = System.currentTimeMillis(),
@@ -1847,12 +1848,12 @@ class ExampleRobolectricTest {
             timerMode = FocusPresetEntity.TIMER_MODE_FIXED
         )
         val fixedNotif = service.buildFocusModeNotification(fixedFocus, 2700L)
-        val fixedActionTitles = fixedNotif.actions.map { it.title.toString() }
-        assertEquals(listOf("Stop Focus"), fixedActionTitles)
+        val fixedActionTitles = fixedNotif.actions?.map { it.title.toString() }.orEmpty()
+        assertTrue("Fixed focus notification must not expose stop actions, got $fixedActionTitles", fixedActionTitles.isEmpty())
 
         // 4. Pause All Blocks notification -> shows time left and "Enable Blocks" action
         val pausedNotif = service.buildBlocksPausedNotification(600L)
-        val pausedActionTitles = pausedNotif.actions.map { it.title.toString() }
+        val pausedActionTitles = pausedNotif.actions?.map { it.title.toString() }.orEmpty()
         assertTrue("Expected Enable Blocks action, got $pausedActionTitles", "Enable Blocks" in pausedActionTitles)
         controller.destroy()
     }
@@ -2441,7 +2442,7 @@ class ExampleRobolectricTest {
                     initialManuallyBlocked = false,
                     isExisting = false,
                     onDismiss = {},
-                    onSave = { _, indLimit, _, _, _, pauseEnabled, _, _ ->
+                    onSave = { _, indLimit, _, _, _, pauseEnabled, _, _, _, _ ->
                         savedLimit = indLimit
                         savedPauseEnabled = pauseEnabled
                     },
@@ -2565,8 +2566,9 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("custom_accent_apply_button").performClick()
         composeRule.waitForIdle()
 
-        // Collapse Appearance and expand Mindful Gate & Timers to select Countdown style
-        scrollSettingsAndClick("settings_shade_appearance")
+        // Return to Settings root and open Mindful Pause & Timers page to select Countdown style
+        composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+        composeRule.waitForIdle()
         scrollSettingsAndClick("settings_shade_timers")
         scrollSettingsAndClick("settings_pause_style_timer")
 
@@ -2853,14 +2855,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `SettingsScreen pull-down Appearance shade renders custom animation speed and moving bubbles toggle`() {
+    fun `SettingsScreen Appearance page renders animation speed slider with reset and moving bubbles toggle`() {
         var selectedMultiplier: Float? = null
         var bubblesToggled: Boolean? = null
         val state = StillpointUiState(
             hasLoadedPrefs = true,
             settings = com.example.data.local.StillpointSettings(
                 themePreset = com.example.data.local.StillpointSettings.THEME_PRESET_FRUTIGER_AERO,
-                animationSpeedMultiplier = 1.0f,
+                animationSpeedMultiplier = 2.0f,
                 aeroAnimatedBubbles = true
             )
         )
@@ -2885,18 +2887,18 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Pull down Appearance & Motion shade
-        composeRule.onNodeWithTag("settings_shade_appearance").performClick()
-        composeRule.waitForIdle()
+        // Navigate into Appearance & Motion sub-page
+        scrollSettingsAndClick("settings_shade_appearance")
+        composeRule.onNodeWithTag("settings_subpage_appearance").assertExists()
 
-        composeRule.onNodeWithTag("settings_aero_bubbles_switch").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        scrollSettingsAndClick("settings_aero_bubbles_switch")
         assertEquals(false, bubblesToggled)
 
-        composeRule.onNodeWithTag("settings_animation_speed_selector").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("settings_anim_speed_200").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals(2.0f, selectedMultiplier)
+        scrollSettingsIntoView("settings_animation_speed_selector")
+        composeRule.onNodeWithTag("settings_animation_speed_selector").assertExists()
+        composeRule.onNodeWithTag("settings_anim_speed_200").assertDoesNotExist()
+        scrollSettingsAndClick("settings_animation_speed_reset")
+        assertEquals(1.0f, selectedMultiplier ?: 0f, 0.01f)
     }
 
     @Test
@@ -3327,14 +3329,14 @@ class ExampleRobolectricTest {
                         com.example.data.local.PasscodeHasher.verifyPasscode(attempt, salt, hash)
                     },
                     onUnlockLimits = { unlockedState.value = true },
-                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onDeleteGroup = { _, _ -> },
                     onApplyAppChecklist = { _, _, _ -> },
-                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _ -> },
+                    onSaveAppRule = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleManualBlock = {},
                     onRemoveAppRule = {},
                     onTestAppGate = {},
-                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _ -> },
+                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _, _ -> },
                     onToggleWebsiteManualBlock = {},
                     onDeleteWebsite = {},
                     onAddWebsitePack = { _, _ -> },
@@ -3393,7 +3395,7 @@ class ExampleRobolectricTest {
                     lockedExistingPackages = setOf("com.guarded.app"),
                     onRequestUnlock = { unlockRequested++ },
                     onDismiss = {},
-                    onSaveGroupWithMembers = { _, _, _, _, apps, _, _, _, _, _, _ ->
+                    onSaveGroupWithMembers = { _, _, _, _, apps, _, _, _, _, _, _, _, _ ->
                         savedPackages = apps.map { it.packageName }.toSet()
                     }
                 )
@@ -3438,9 +3440,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `SettingsScreen animation speed presets commit multiplier without stutter`() {
-        var appliedSpeed = 1.0f
-        val state = StillpointUiState(hasLoadedPrefs = true)
+    fun `SettingsScreen animation speed reset button restores default multiplier`() {
+        var appliedSpeed = 1.75f
+        val state = StillpointUiState(
+            hasLoadedPrefs = true,
+            settings = com.example.data.local.StillpointSettings(animationSpeedMultiplier = 1.75f)
+        )
 
         composeRule.setContent {
             StillpointTheme {
@@ -3458,11 +3463,12 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("settings_shade_appearance").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_anim_speed_200").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals(2.0f, appliedSpeed, 0.01f)
+        scrollSettingsAndClick("settings_shade_appearance")
+        scrollSettingsIntoView("settings_animation_speed_slider")
+        composeRule.onNodeWithTag("settings_animation_speed_slider").assertExists()
+        composeRule.onNodeWithTag("settings_anim_speed_200").assertDoesNotExist()
+        scrollSettingsAndClick("settings_animation_speed_reset")
+        assertEquals(1.0f, appliedSpeed, 0.01f)
     }
 
     @Test
@@ -3549,8 +3555,9 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("settings_compact_timer_suboption").assertExists()
         composeRule.onNodeWithTag("settings_compact_timer_switch").assertExists()
 
-        // Collapse Timers shade, then open Passcode & Pause Protection shade
-        scrollSettingsAndClick("settings_shade_timers")
+        // Return to Settings root, then open Passcode & Pause Protection sub-page
+        composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+        composeRule.waitForIdle()
         scrollSettingsAndClick("settings_shade_security")
 
         composeRule.onNodeWithTag("settings_pause_difficulty_section").assertExists()
@@ -3563,7 +3570,9 @@ class ExampleRobolectricTest {
         scrollSettingsAndClick("settings_pause_difficulty_disabled")
         assertEquals(true, disabledToggled)
 
-        // Protections Ready card sits below About & Guide at the bottom
+        // Return to Settings root where Protections Ready card sits below About & Guide
+        composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+        composeRule.waitForIdle()
         scrollSettingsIntoView("settings_permissions_card")
         composeRule.onNodeWithTag("settings_permissions_card").assertExists()
     }
@@ -3618,7 +3627,7 @@ class ExampleRobolectricTest {
                     onRequestEndFocusEarly = {},
                     onSaveFocusPreset = {},
                     onDeleteFocusPreset = {},
-                    onSaveFocusGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
+                    onSaveFocusGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }
         }
@@ -3718,7 +3727,7 @@ class ExampleRobolectricTest {
                     onSaveSchedule = {},
                     onDeleteSchedule = {},
                     onDismiss = {},
-                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _ -> }
+                    onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }
         }
@@ -4134,7 +4143,7 @@ class ExampleRobolectricTest {
                         uiState = state,
                         appsProvider = InstalledAppsProvider(context),
                         onDismiss = {},
-                        onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, gray, _ ->
+                        onSaveGroupWithMembers = { _, _, _, _, _, _, _, _, _, gray, _, _, _ ->
                             savedGroupGrayscale = gray
                         }
                     )
@@ -5084,7 +5093,7 @@ class ExampleRobolectricTest {
                     initialGrayscaleExemptFromGroup = false,
                     isExisting = true,
                     onDismiss = {},
-                    onSave = { _, _, _, _, _, _, gray, exempt ->
+                    onSave = { _, _, _, _, _, _, gray, exempt, _, _ ->
                         savedIndividualGray = gray
                         savedExempt = exempt
                     },
@@ -5178,5 +5187,1080 @@ class ExampleRobolectricTest {
                 hasRegularGoogleSearchMarkers = false
             )
         )
+    }
+
+    @Test
+    fun `limits backup and restore round-trips all groups apps websites schedules focus presets and limit settings with remapped group IDs`() = runTest {
+        // 1. Seed a rich configuration covering groups, apps, websites, schedules, focus presets, and settings
+        val groupId = repo.saveGroupWithMembers(
+            id = 0L,
+            name = "Social & Video",
+            dailyLimitMinutes = 45,
+            colorArgb = 0xFF1E6F5C,
+            selectedApps = listOf(
+                InstalledAppInfo("com.social.one", "Social One"),
+                InstalledAppInfo("com.social.two", "Social Two")
+            ),
+            selectedWebsiteIds = emptySet(),
+            newDomains = listOf("news.example.com"),
+            grayscaleEnabled = true,
+            lockAfterDailyGoal = true
+        )
+        val ruleTwo = requireNotNull(db.stillpointDao().getAppRule("com.social.two"))
+        repo.upsertAppRule(ruleTwo.copy(grayscaleExemptFromGroup = true, maxDailyOpens = 7))
+
+        repo.upsertAppRule(
+            AppRuleEntity(
+                packageName = "com.solo.game",
+                appName = "Solo Game",
+                individualLimitMinutes = 25,
+                mindfulPauseSeconds = 15,
+                maxDailyOpens = 4,
+                grayscaleEnabled = true
+            )
+        )
+        repo.saveSchedule(
+            BlockingScheduleEntity(
+                name = "Night Wind Down",
+                startMinutesOfDay = 22 * 60,
+                endMinutesOfDay = 7 * 60,
+                daysOfWeekMask = BlockingScheduleEntity.ALL_DAYS_MASK,
+                targetGroupIdsCsv = groupId.toString(),
+                targetPackagesCsv = "com.solo.game",
+                targetDomainsCsv = "news.example.com",
+                isEnabled = true
+            )
+        )
+        repo.saveFocusPreset(
+            FocusPresetEntity(
+                name = "Study Lock",
+                durationMinutes = 50,
+                targetGroupIdsCsv = groupId.toString(),
+                targetPackagesCsv = "com.solo.game",
+                targetDomainsCsv = "news.example.com"
+            )
+        )
+        prefs.setDailyGoalMinutes(95)
+        prefs.setDefaultMindfulSessionMinutes(12)
+        prefs.setIgnoredOverviewPackages(setOf("com.android.settings"))
+        prefs.setAppGuardSelectionMode(
+            allAppsExceptMode = true,
+            excludedPackages = setOf("com.keep.open"),
+            autoGuardGroupId = groupId
+        )
+
+        // 2. Export backup JSON and parse summary
+        val (exportedJson, exportSummary) = repo.exportLimitsBackupJson()
+        assertEquals(1, exportSummary.groupCount)
+        assertEquals(3, exportSummary.appRuleCount)
+        val parsedSummary = repo.parseLimitsBackupSummary(exportedJson)
+        assertEquals(1, parsedSummary.groupCount)
+        assertEquals(3, parsedSummary.appRuleCount)
+        assertEquals(1, parsedSummary.websiteCount)
+        assertEquals(1, parsedSummary.scheduleCount)
+        assertEquals(1, parsedSummary.focusPresetCount)
+
+        // 3. Wipe and mutate everything to simulate a fresh install / different state
+        db.stillpointDao().clearAllFocusPresets()
+        db.stillpointDao().clearAllSchedules()
+        db.stillpointDao().clearAllBlockedWebsites()
+        db.stillpointDao().clearAllAppRules()
+        db.stillpointDao().clearAllGroups()
+        prefs.setDailyGoalMinutes(180)
+        prefs.setDefaultMindfulSessionMinutes(30)
+        prefs.setIgnoredOverviewPackages(emptySet())
+        prefs.setAppGuardSelectionMode(allAppsExceptMode = false, excludedPackages = emptySet(), autoGuardGroupId = null)
+
+        // Insert a dummy group first so newly restored group IDs are guaranteed to differ from original groupId
+        val dummyId = repo.createOrUpdateGroup(AppGroupEntity(name = "Temp Dummy", dailyLimitMinutes = 10, colorArgb = 0xFF000000))
+        assertTrue(dummyId > 0L)
+
+        // 4. Restore from exported JSON
+        val restoredSummary = repo.restoreLimitsBackupJson(exportedJson)
+        assertEquals(1, restoredSummary.groupCount)
+        assertEquals(3, restoredSummary.appRuleCount)
+
+        val restoredGroups = db.stillpointDao().getGroupsOnce()
+        assertEquals(1, restoredGroups.size)
+        val restoredGroup = restoredGroups.first()
+        assertEquals("Social & Video", restoredGroup.name)
+        assertEquals(45, restoredGroup.dailyLimitMinutes)
+        assertTrue(restoredGroup.grayscaleEnabled)
+        assertTrue(restoredGroup.lockAfterDailyGoal)
+
+        // Verify all foreign keys (app rules, websites, schedules, focus presets, autoGuardDefaultGroupId) remapped to restoredGroup.id
+        val restoredRuleOne = requireNotNull(db.stillpointDao().getAppRule("com.social.one"))
+        val restoredRuleTwo = requireNotNull(db.stillpointDao().getAppRule("com.social.two"))
+        val restoredSolo = requireNotNull(db.stillpointDao().getAppRule("com.solo.game"))
+        assertEquals(restoredGroup.id, restoredRuleOne.groupId)
+        assertEquals(restoredGroup.id, restoredRuleTwo.groupId)
+        assertTrue(restoredRuleTwo.grayscaleExemptFromGroup)
+        assertEquals(7, restoredRuleTwo.maxDailyOpens)
+        assertNull(restoredSolo.groupId)
+        assertTrue(restoredSolo.grayscaleEnabled)
+
+        val restoredSites = db.stillpointDao().getAllBlockedWebsitesOnce()
+        assertEquals(1, restoredSites.size)
+        assertEquals("news.example.com", restoredSites.first().domain)
+        assertEquals(restoredGroup.id, restoredSites.first().groupId)
+
+        val restoredSchedules = db.stillpointDao().getSchedulesOnce()
+        assertEquals(1, restoredSchedules.size)
+        assertEquals(restoredGroup.id.toString(), restoredSchedules.first().targetGroupIdsCsv)
+
+        val restoredPresets = db.stillpointDao().getFocusPresetsOnce()
+        assertEquals(1, restoredPresets.size)
+        assertEquals(restoredGroup.id.toString(), restoredPresets.first().targetGroupIdsCsv)
+
+        val restoredSettings = prefs.getSettingsOnce()
+        assertEquals(95, restoredSettings.dailyGoalMinutes)
+        assertEquals(12, restoredSettings.defaultMindfulSessionMinutes)
+        assertEquals(setOf("com.android.settings"), restoredSettings.ignoredOverviewPackages)
+        assertTrue(restoredSettings.allAppsExceptMode)
+        assertEquals(setOf("com.keep.open"), restoredSettings.excludedPackages)
+        assertEquals(restoredGroup.id, restoredSettings.autoGuardDefaultGroupId)
+
+        // 5. Invalid JSON is safely rejected
+        assertTrue(runCatching { repo.parseLimitsBackupSummary("not valid json") }.isFailure)
+        assertTrue(runCatching { repo.restoreLimitsBackupJson("{\"schema\":\"unknown\"}") }.isFailure)
+    }
+
+    @Test
+    fun `SettingsScreen backup shade exports and gates restore behind passcode when locked`() {
+        var exportClicks = 0
+        var importClicks = 0
+        val lockedSettings = com.example.data.local.StillpointSettings(
+            settingsPasscodeHash = "stub_hash",
+            settingsPasscodeSalt = "stub_salt",
+            settingsPasscodeLength = 4
+        )
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.SettingsScreen(
+                    uiState = StillpointUiState(settings = lockedSettings),
+                    onOpenPermissionsSetup = {},
+                    onPauseAllBlocks = {},
+                    onResumeAllBlocks = {},
+                    onToggleFloatingTimer = {},
+                    onUpdateDailyGoal = {},
+                    onReplayOnboarding = {},
+                    isSettingsUnlocked = false,
+                    onVerifySettingsPasscode = { it == "1234" },
+                    onExportLimitsBackup = { exportClicks++ },
+                    onImportLimitsBackup = { importClicks++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Expand Backup & Restore shade
+        scrollSettingsAndClick("settings_shade_backup")
+
+        // Back Up triggers immediately
+        scrollSettingsAndClick("settings_backup_limits_button")
+        assertEquals(1, exportClicks)
+
+        // Restore is gated behind passcode when locked
+        scrollSettingsAndClick("settings_restore_limits_button")
+        assertEquals(0, importClicks)
+        composeRule.onNodeWithTag("settings_lock_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_pin_digit_1").performClick()
+        composeRule.onNodeWithTag("settings_pin_digit_2").performClick()
+        composeRule.onNodeWithTag("settings_pin_digit_3").performClick()
+        composeRule.onNodeWithTag("settings_pin_digit_4").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, importClicks)
+    }
+
+    @Test
+    fun `MindfulPauseFlowContent keeps long app name header pill non-overlapping with top-right Still Point button`() {
+        val eval = com.example.service.GateEvaluation(
+            displayName = "Super Extraordinarily Long Application Name That Previously Overlapped",
+            targetPackage = "com.example.very.long.app",
+            targetDomain = "",
+            mindfulPauseSeconds = 10,
+            maxDailyOpens = 10,
+            effectiveOpensToday = 4,
+            individualLimitMinutes = 60,
+            effectiveIndividualUsedMinutes = 15,
+            remainingAllowedMinutes = 45,
+            groupName = null,
+            groupDailyLimitMinutes = 0,
+            groupUsedMinutes = 0,
+            blockReason = null,
+            activeScheduleName = null,
+            activeScheduleEndTime = null
+        )
+
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.service.MindfulPauseFlowContent(
+                    evaluation = eval,
+                    appIcon = null,
+                    topBarEndContent = {
+                        com.example.service.GateOpenStillpointButton(onClick = {})
+                    },
+                    onResistAndClose = {},
+                    onStartTimedSession = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val appPillBounds = composeRule.onNodeWithTag("gate_app_header_pill").getBoundsInRoot()
+        val stillpointBtnBounds = composeRule.onNodeWithTag("gate_open_stillpoint_button").getBoundsInRoot()
+        assertTrue(
+            "Expected app pill right (${appPillBounds.right}) <= Still Point button left (${stillpointBtnBounds.left})",
+            appPillBounds.right <= stillpointBtnBounds.left
+        )
+    }
+
+    @Test
+    fun `SingleAppPickerScreen renders under Frutiger Aero theme and SystemUI FGS stop dialog detection protects Still Point`() {
+        val apps = (1..25).map { i ->
+            InstalledAppInfo("com.test.app$i", "Test App $i")
+        }
+        composeRule.mainClock.autoAdvance = false
+        try {
+            composeRule.setContent {
+                StillpointTheme(
+                    themePresetId = com.example.data.local.StillpointSettings.THEME_PRESET_FRUTIGER_AERO,
+                    aeroAnimatedBubbles = true
+                ) {
+                    com.example.ui.screens.SingleAppPickerScreen(
+                        installedApps = apps,
+                        appsProvider = InstalledAppsProvider(context),
+                        existingRulePackages = emptySet(),
+                        onDismiss = {},
+                        onSelectApp = {}
+                    )
+                }
+            }
+            composeRule.mainClock.advanceTimeBy(160L)
+            composeRule.onNodeWithTag("single_picker_lazy").assertIsDisplayed()
+            composeRule.onNodeWithTag("single_picker_lazy").performTouchInput { swipeUp() }
+            composeRule.mainClock.advanceTimeBy(160L)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        // Verify SystemUI "Active apps -> Still Point [Stop]" FGS Task Manager detection
+        assertTrue(
+            StillpointAccessibilityService.isSystemUiStopStillpointDialogContent(
+                texts = listOf("Active apps", "Still Point", "Active since 10:00 AM", "Stop"),
+                viewIds = listOf("com.android.systemui:id/fgs_manager_app_item_stop_button")
+            )
+        )
+        assertTrue(
+            StillpointAccessibilityService.isSystemUiStopStillpointDialogContent(
+                texts = listOf("1 app is active", "Still Point", "Stop"),
+                viewIds = emptyList()
+            )
+        )
+        // Normal notification drawer with Still Point's own ongoing notification MUST NOT trigger false dismissal
+        assertFalse(
+            StillpointAccessibilityService.isSystemUiStopStillpointDialogContent(
+                texts = listOf("Still Point", "Deep Work Active", "25m remaining • Distractions shielded"),
+                viewIds = listOf("com.android.systemui:id/notification_stack_scroller")
+            )
+        )
+        // Stopping a different app in Active apps MUST NOT be blocked
+        assertFalse(
+            StillpointAccessibilityService.isSystemUiStopStillpointDialogContent(
+                texts = listOf("Active apps", "Music Player", "Stop"),
+                viewIds = listOf("com.android.systemui:id/fgs_manager_app_item_stop_button")
+            )
+        )
+    }
+
+    @Test
+    fun `Backup v2 embeds grouped app limits under groups and exports individual app limits cleanly`() = runTest {
+        val groupId = repo.saveGroupWithMembers(
+            id = 0L,
+            name = "Social Circle",
+            dailyLimitMinutes = 40,
+            colorArgb = 0xFF3366FFL,
+            selectedApps = listOf(
+                InstalledAppInfo("com.grouped.alpha", "Alpha"),
+                InstalledAppInfo("com.grouped.beta", "Beta")
+            ),
+            selectedWebsiteIds = emptySet(),
+            newDomains = listOf("feed.example.org"),
+            allAppsExcept = false,
+            excludedPackages = emptySet(),
+            grayscaleEnabled = true,
+            lockAfterDailyGoal = false,
+            fixedSessionMinutes = 10,
+            reopenCooldownMinutes = 15
+        )
+        assertTrue(groupId > 0L)
+
+        // Add an individual standalone app limit (not in any group)
+        repo.upsertAppRule(
+            AppRuleEntity(
+                packageName = "com.solo.puzzle",
+                appName = "Solo Puzzle",
+                groupId = null,
+                individualLimitMinutes = 25,
+                mindfulPauseSeconds = 8,
+                fixedSessionMinutes = 5,
+                reopenCooldownMinutes = 20
+            )
+        )
+        repo.setFloatingTimerScale(1.25f)
+        repo.setFloatingTimerOpacity(0.65f)
+
+        val (json, summary) = repo.exportLimitsBackupJson()
+        assertEquals(1, summary.groupCount)
+        assertEquals(3, summary.appRuleCount)
+        assertEquals(2, summary.groupedAppRuleCount)
+        assertEquals(1, summary.individualAppRuleCount)
+
+        // Inspect JSON structure directly to guarantee nested grouped apps AND individualAppRules exist
+        val root = org.json.JSONObject(json)
+        assertEquals(2, root.getInt("schemaVersion"))
+        val groupsArr = root.getJSONArray("groups")
+        assertEquals(1, groupsArr.length())
+        val firstGroupJson = groupsArr.getJSONObject(0)
+        assertEquals(2, firstGroupJson.getJSONArray("appRules").length())
+        assertEquals(10, firstGroupJson.getInt("fixedSessionMinutes"))
+        assertEquals(15, firstGroupJson.getInt("reopenCooldownMinutes"))
+        val soloArr = root.getJSONArray("individualAppRules")
+        assertEquals(1, soloArr.length())
+        assertEquals("com.solo.puzzle", soloArr.getJSONObject(0).getString("packageName"))
+        assertEquals(5, soloArr.getJSONObject(0).getInt("fixedSessionMinutes"))
+        assertEquals(20, soloArr.getJSONObject(0).getInt("reopenCooldownMinutes"))
+
+        // Wipe everything and restore
+        db.stillpointDao().clearAllAppRules()
+        db.stillpointDao().clearAllBlockedWebsites()
+        db.stillpointDao().clearAllGroups()
+        repo.setFloatingTimerScale(1.0f)
+        repo.setFloatingTimerOpacity(0.96f)
+
+        val restored = repo.restoreLimitsBackupJson(json)
+        assertEquals(1, restored.groupCount)
+        assertEquals(2, restored.groupedAppRuleCount)
+        assertEquals(1, restored.individualAppRuleCount)
+
+        val restoredGroup = db.stillpointDao().getGroupsOnce().single()
+        assertEquals(10, restoredGroup.fixedSessionMinutes)
+        assertEquals(15, restoredGroup.reopenCooldownMinutes)
+
+        val alpha = requireNotNull(db.stillpointDao().getAppRule("com.grouped.alpha"))
+        val beta = requireNotNull(db.stillpointDao().getAppRule("com.grouped.beta"))
+        val solo = requireNotNull(db.stillpointDao().getAppRule("com.solo.puzzle"))
+        assertEquals(restoredGroup.id, alpha.groupId)
+        assertEquals(restoredGroup.id, beta.groupId)
+        assertNull(solo.groupId)
+        assertEquals(25, solo.individualLimitMinutes)
+        assertEquals(5, solo.fixedSessionMinutes)
+        assertEquals(20, solo.reopenCooldownMinutes)
+
+        val restoredPrefs = prefs.getSettingsOnce()
+        assertEquals(1.25f, restoredPrefs.floatingTimerScale, 0.01f)
+        assertEquals(0.65f, restoredPrefs.floatingTimerOpacity, 0.01f)
+    }
+
+    @Test
+    fun `Pause Grayscale disables black and white globally while keeping blocking limits enforced`() = runTest {
+        repo.upsertAppRule(
+            AppRuleEntity(
+                packageName = "com.gray.blocked",
+                appName = "Gray Blocked",
+                isManuallyBlocked = true,
+                grayscaleEnabled = true
+            )
+        )
+
+        // Before pause: both grayscale and block are active
+        assertTrue(repo.shouldApplyGrayscaleForPackage("com.gray.blocked"))
+        assertEquals(BlockReason.MANUALLY_BLOCKED, repo.evaluatePackage("com.gray.blocked")?.blockReason)
+
+        // Pause grayscale for 15 minutes
+        repo.pauseGrayscaleForMinutes(15)
+        assertFalse(repo.shouldApplyGrayscaleForPackage("com.gray.blocked"))
+        // Manual block MUST still be enforced!
+        assertEquals(BlockReason.MANUALLY_BLOCKED, repo.evaluatePackage("com.gray.blocked")?.blockReason)
+
+        // Resume grayscale immediately
+        repo.resumeGrayscaleNow()
+        assertTrue(repo.shouldApplyGrayscaleForPackage("com.gray.blocked"))
+    }
+
+    @Test
+    fun `Preset session length and reopen cooldown enforce at repository and MindfulGateActivity UI`() = runTest {
+        repo.upsertAppRule(
+            AppRuleEntity(
+                packageName = "com.cooldown.app",
+                appName = "Cooldown App",
+                individualLimitMinutes = 60,
+                mindfulPauseSeconds = 0,
+                fixedSessionMinutes = 7,
+                reopenCooldownMinutes = 10
+            )
+        )
+
+        val initialEval = requireNotNull(repo.evaluatePackage("com.cooldown.app"))
+        assertEquals(7, initialEval.effectiveFixedSessionMinutes)
+        assertEquals(10, initialEval.effectiveReopenCooldownMinutes)
+        assertNull(initialEval.blockReason)
+
+        // Arm reopen cooldown (simulating exiting a session)
+        repo.armReopenCooldownForPackage("com.cooldown.app")
+        val cooldownEval = requireNotNull(repo.evaluatePackage("com.cooldown.app"))
+        assertEquals(BlockReason.REOPEN_COOLDOWN, cooldownEval.blockReason)
+        assertTrue(cooldownEval.reopenCooldownRemainingSeconds > 0L)
+
+        // Verify Preset Session Length UI hides duration picker and locks to preset
+        var launchedMinutes = -1
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.service.MindfulPauseFlowContent(
+                    evaluation = com.example.service.GateEvaluation(
+                        displayName = "Cooldown App",
+                        targetPackage = "com.cooldown.app",
+                        targetDomain = "",
+                        mindfulPauseSeconds = 0,
+                        maxDailyOpens = 0,
+                        effectiveOpensToday = 1,
+                        individualLimitMinutes = 60,
+                        effectiveIndividualUsedMinutes = 5,
+                        remainingAllowedMinutes = 55,
+                        groupName = null,
+                        groupDailyLimitMinutes = 0,
+                        groupUsedMinutes = 0,
+                        blockReason = null,
+                        activeScheduleName = null,
+                        activeScheduleEndTime = null,
+                        fixedSessionMinutes = 7
+                    ),
+                    appIcon = null,
+                    onResistAndClose = {},
+                    onStartTimedSession = { launchedMinutes = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gate_preset_session_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("gate_preset_session_badge").assertExists()
+        composeRule.onNodeWithTag("duration_chip_5").assertDoesNotExist()
+        composeRule.onNodeWithTag("start_timed_session_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(7, launchedMinutes)
+    }
+
+    @Test
+    fun `SettingsScreen nests Pause Grayscale inside Pause Blocks when used, hides redundant top buttons, and uses slider Reset buttons`() {
+        var pausedGrayscaleMinutes = 0
+        var lastScale = 1.25f
+        var lastOpacity = 0.65f
+
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.SettingsScreen(
+                    uiState = StillpointUiState(
+                        groups = listOf(
+                            com.example.data.system.GroupWithUsage(
+                                group = AppGroupEntity(
+                                    id = 1L,
+                                    name = "Social",
+                                    dailyLimitMinutes = 30,
+                                    colorArgb = 0xFF0077CC,
+                                    grayscaleEnabled = true
+                                ),
+                                apps = emptyList(),
+                                totalMinutesToday = 0
+                            )
+                        ),
+                        settings = com.example.data.local.StillpointSettings(
+                            floatingTimerPreferred = true,
+                            floatingTimerScale = 1.25f,
+                            floatingTimerOpacity = 0.65f
+                        )
+                    ),
+                    onOpenPermissionsSetup = {},
+                    onPauseAllBlocks = {},
+                    onResumeAllBlocks = {},
+                    onToggleFloatingTimer = {},
+                    onUpdateDailyGoal = {},
+                    onReplayOnboarding = {},
+                    onPauseGrayscale = { pausedGrayscaleMinutes = it },
+                    onResumeGrayscale = {},
+                    onFloatingTimerScaleChange = { lastScale = it },
+                    onFloatingTimerOpacityChange = { lastOpacity = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Pause All Blocks remains intact at top with Pause Grayscale nested inside when grayscale is used
+        composeRule.onNodeWithTag("settings_pause_blocks_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_pause_blocks_button").assertExists()
+        composeRule.onNodeWithTag("settings_pause_selective_button").assertExists()
+        composeRule.onNodeWithTag("settings_pause_grayscale_section").assertExists()
+        composeRule.onNodeWithTag("settings_pause_grayscale_button").assertExists()
+        // Redundant top quick-glance Theme/Goal/Permissions row is removed
+        composeRule.onNodeWithTag("settings_quick_glance_row").assertDoesNotExist()
+
+        // Open Mindful Pause & Timers sub-page to verify overlay size & opacity reset controls + live preview
+        scrollSettingsAndClick("settings_shade_timers")
+        composeRule.onNodeWithTag("settings_subpage_timers").assertExists()
+        scrollSettingsIntoView("settings_overlay_live_preview")
+        composeRule.onNodeWithTag("settings_overlay_live_preview").assertExists()
+        composeRule.onNodeWithTag("settings_overlay_size_preset_120").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_overlay_opacity_preset_70").assertDoesNotExist()
+        scrollSettingsAndClick("settings_overlay_size_reset")
+        assertEquals(com.example.data.local.StillpointSettings.DEFAULT_FLOATING_TIMER_SCALE, lastScale, 0.01f)
+        scrollSettingsAndClick("settings_overlay_opacity_reset")
+        assertEquals(com.example.data.local.StillpointSettings.DEFAULT_FLOATING_TIMER_OPACITY, lastOpacity, 0.01f)
+
+        // Verify MiniCircularTimerView actually updates its scale
+        val miniView = com.example.service.MiniCircularTimerView(context)
+        miniView.update(
+            countdown = "05:00",
+            progress = 0.5f,
+            isWarning = false,
+            accentColor = android.graphics.Color.GREEN,
+            scale = 1.35f
+        )
+        assertEquals(1.35f, miniView.currentScale(), 0.01f)
+        assertEquals(0, pausedGrayscaleMinutes)
+    }
+
+    @Test
+    fun `Redesigned OnboardingScreen walks through features, theme picker, first limit setup, daily goal, and permissions`() {
+        var selectedTheme = ""
+        var savedGroupName = ""
+        var savedAppsCount = 0
+        var completed = false
+
+        val fakeApps = listOf(
+            InstalledAppInfo("com.example.social", "Social Hub"),
+            InstalledAppInfo("com.example.video", "Video Stream")
+        )
+
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.OnboardingScreen(
+                    permissions = com.example.ui.PermissionSnapshot(),
+                    initialDailyGoalMinutes = 120,
+                    onRefreshPermissions = {},
+                    onRequestAccessibility = {},
+                    onRequestBackgroundBattery = {},
+                    onRequestUsageAccess = {},
+                    onRequestNotifications = {},
+                    onRequestOverlayPermission = {},
+                    onUpdateDailyGoal = {},
+                    onCompleteOnboarding = { completed = true },
+                    installedApps = fakeApps,
+                    onSelectThemePreset = { selectedTheme = it },
+                    onSaveFirstGroup = { name, _, _, _, apps, onSaved ->
+                        savedGroupName = name
+                        savedAppsCount = apps.size
+                        onSaved()
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Step 1: Features Tour
+        composeRule.onNodeWithTag("onboarding_step_features").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.waitForIdle()
+
+        // Step 2: Live Theme Picker
+        composeRule.onNodeWithTag("onboarding_step_theme").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_theme_preset_frutiger_aero").performClick()
+        composeRule.waitForIdle()
+        assertEquals(com.example.data.local.StillpointSettings.THEME_PRESET_FRUTIGER_AERO, selectedTheme)
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.waitForIdle()
+
+        // Step 3: Set Up Your First Limit
+        composeRule.onNodeWithTag("onboarding_step_first_limit").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_app_option_com.example.social").performScrollTo().performClick()
+        composeRule.onNodeWithTag("onboarding_save_first_limit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Social & Feeds", savedGroupName)
+        assertEquals(1, savedAppsCount)
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.waitForIdle()
+
+        // Step 4: Daily Goal
+        composeRule.onNodeWithTag("onboarding_step_goal").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_goal_dial_button").assertExists()
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.waitForIdle()
+
+        // Step 5: Permissions & Finish
+        composeRule.onNodeWithTag("onboarding_step_permissions").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_accessibility_button").assertExists()
+        composeRule.onNodeWithTag("onboarding_finish_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(completed)
+    }
+
+    @Test
+    fun `Pause Grayscale stays hidden when unused and appears inside Pause Blocks when grayscale schedule exists`() {
+        val noGrayscaleState = StillpointUiState(hasLoadedPrefs = true)
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.SettingsScreen(
+                    uiState = noGrayscaleState,
+                    onOpenPermissionsSetup = {},
+                    onPauseAllBlocks = {},
+                    onResumeAllBlocks = {},
+                    onToggleFloatingTimer = {},
+                    onUpdateDailyGoal = {},
+                    onReplayOnboarding = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_pause_blocks_card").assertExists()
+        composeRule.onNodeWithTag("settings_pause_grayscale_section").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_pause_grayscale_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_quick_glance_row").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Presence check supports custom interval in logic, PreferencesRepository, and SettingsScreen`() = runTest {
+        assertFalse(com.example.service.shouldRunMindfulPresenceCheck(presenceCheckEnabled = true, totalPauseSeconds = 20, intervalSeconds = 20))
+        assertTrue(com.example.service.shouldRunMindfulPresenceCheck(presenceCheckEnabled = true, totalPauseSeconds = 21, intervalSeconds = 20))
+        assertTrue(com.example.service.shouldRunMindfulPresenceCheck(presenceCheckEnabled = true, totalPauseSeconds = 8, intervalSeconds = 5))
+        assertFalse(com.example.service.shouldRunMindfulPresenceCheck(presenceCheckEnabled = false, totalPauseSeconds = 30, intervalSeconds = 5))
+
+        prefs.setMindfulPausePresenceCheckIntervalSeconds(25)
+        assertEquals(25, prefs.getSettingsOnce().mindfulPausePresenceCheckIntervalSeconds)
+        prefs.setMindfulPausePresenceCheckIntervalSeconds(1)
+        assertEquals(5, prefs.getSettingsOnce().mindfulPausePresenceCheckIntervalSeconds)
+        prefs.setMindfulPausePresenceCheckIntervalSeconds(120)
+        assertEquals(60, prefs.getSettingsOnce().mindfulPausePresenceCheckIntervalSeconds)
+
+        var updatedInterval = 0
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.SettingsScreen(
+                    uiState = StillpointUiState(
+                        hasLoadedPrefs = true,
+                        settings = com.example.data.local.StillpointSettings(
+                            mindfulPauseGloballyEnabled = true,
+                            mindfulPausePresenceCheckEnabled = true,
+                            mindfulPausePresenceCheckIntervalSeconds = 15
+                        )
+                    ),
+                    onOpenPermissionsSetup = {},
+                    onPauseAllBlocks = {},
+                    onResumeAllBlocks = {},
+                    onToggleFloatingTimer = {},
+                    onUpdateDailyGoal = {},
+                    onReplayOnboarding = {},
+                    onUpdatePresenceCheckIntervalSeconds = { updatedInterval = it }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        scrollSettingsAndClick("settings_shade_timers")
+        scrollSettingsIntoView("settings_presence_check_interval_row")
+        composeRule.onNodeWithTag("settings_presence_check_interval_value", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("15s", useUnmergedTree = true).assertExists()
+        scrollSettingsAndClick("settings_presence_check_interval_row")
+        composeRule.onNodeWithTag("dial_confirm_button").assertExists()
+        composeRule.onNodeWithTag("dial_increment_button").performClick()
+        composeRule.onNodeWithTag("dial_confirm_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(16, updatedInterval)
+    }
+
+    @Test
+    fun `Reset All Settings and Delete All Limits work independently in repository and Backup sub-page`() = runTest {
+        prefs.setThemePreset(com.example.data.local.StillpointSettings.THEME_PRESET_FRUTIGER_AERO)
+        prefs.setDailyGoalMinutes(180)
+        prefs.setMindfulPausePresenceCheckIntervalSeconds(25)
+        prefs.setFloatingTimerScale(1.30f)
+        prefs.setFloatingTimerOpacity(0.55f)
+        val groupId = repo.createOrUpdateGroup(
+            AppGroupEntity(
+                name = "Social",
+                dailyLimitMinutes = 30,
+                grayscaleEnabled = true,
+                colorArgb = 0xFF0077CC
+            )
+        )
+        repo.upsertAppRule(
+            AppRuleEntity(
+                packageName = "com.example.solo",
+                appName = "Solo",
+                individualLimitMinutes = 20,
+                grayscaleEnabled = true
+            )
+        )
+        repo.saveSchedule(
+            BlockingScheduleEntity(
+                name = "Evening Grayscale",
+                startMinutesOfDay = 20 * 60,
+                endMinutesOfDay = 23 * 60,
+                daysOfWeekMask = BlockingScheduleEntity.ALL_DAYS_MASK,
+                mode = BlockingScheduleEntity.MODE_FULL_BLOCK,
+                targetGroupIdsCsv = groupId.toString(),
+                isEnabled = true
+            )
+        )
+
+        // Reset All Settings restores defaults while keeping all limits intact
+        repo.resetAllSettingsToDefaults()
+        val resetSettings = prefs.getSettingsOnce()
+        assertEquals(com.example.data.local.StillpointSettings.THEME_PRESET_DYNAMIC_SYSTEM, resetSettings.themePreset)
+        assertEquals(120, resetSettings.dailyGoalMinutes)
+        assertEquals(com.example.data.local.StillpointSettings.DEFAULT_PRESENCE_CHECK_INTERVAL_SECONDS, resetSettings.mindfulPausePresenceCheckIntervalSeconds)
+        assertEquals(com.example.data.local.StillpointSettings.DEFAULT_FLOATING_TIMER_SCALE, resetSettings.floatingTimerScale, 0.01f)
+        assertEquals(com.example.data.local.StillpointSettings.DEFAULT_FLOATING_TIMER_OPACITY, resetSettings.floatingTimerOpacity, 0.01f)
+        assertEquals(1, db.stillpointDao().getGroupsOnce().size)
+        assertNotNull(db.stillpointDao().getAppRule("com.example.solo"))
+        assertEquals(1, db.stillpointDao().getSchedulesOnce().size)
+
+        // Delete All Limits removes every limit without wiping custom settings
+        prefs.setDailyGoalMinutes(95)
+        repo.deleteAllLimits()
+        assertTrue(db.stillpointDao().getGroupsOnce().isEmpty())
+        assertNull(db.stillpointDao().getAppRule("com.example.solo"))
+        assertTrue(db.stillpointDao().getAllBlockedWebsitesOnce().isEmpty())
+        assertTrue(db.stillpointDao().getSchedulesOnce().isEmpty())
+        assertEquals(95, prefs.getSettingsOnce().dailyGoalMinutes)
+
+        // Verify confirmation dialogs & navigation in Settings Backup sub-page
+        var resetClicked = false
+        var deleteClicked = false
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.SettingsScreen(
+                    uiState = StillpointUiState(hasLoadedPrefs = true),
+                    onOpenPermissionsSetup = {},
+                    onPauseAllBlocks = {},
+                    onResumeAllBlocks = {},
+                    onToggleFloatingTimer = {},
+                    onUpdateDailyGoal = {},
+                    onReplayOnboarding = {},
+                    onResetAllSettings = { resetClicked = true },
+                    onDeleteAllLimits = { deleteClicked = true }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        scrollSettingsAndClick("settings_shade_backup")
+        composeRule.onNodeWithTag("settings_subpage_backup").assertExists()
+        scrollSettingsIntoView("settings_reset_delete_section")
+
+        scrollSettingsAndClick("settings_reset_all_settings_button")
+        composeRule.onNodeWithTag("reset_settings_confirm_dialog").assertExists()
+        composeRule.onNodeWithTag("reset_settings_confirm_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(resetClicked)
+
+        scrollSettingsAndClick("settings_delete_all_limits_button")
+        composeRule.onNodeWithTag("delete_all_limits_confirm_dialog").assertExists()
+        composeRule.onNodeWithTag("delete_all_limits_confirm_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(deleteClicked)
+
+        composeRule.onNodeWithTag("settings_subpage_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_pause_blocks_card").assertExists()
+    }
+
+    @Test
+    fun `CircularDialPickerDialog zero label renders cleanly alongside steppers`() {
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.components.CircularDialPickerDialog(
+                    config = com.example.ui.components.DialPickerConfig(
+                        title = "Mindful Pause",
+                        subtitle = "Choose delay before opening",
+                        initialValue = 0,
+                        minValue = 0,
+                        maxValue = 120,
+                        step = 5,
+                        unitSuffix = "s",
+                        zeroLabel = "No Pause (0s)",
+                        valueFormatter = { v -> if (v == 0) "No Pause (0s)" else "${v}s" }
+                    ),
+                    onDismiss = {},
+                    onConfirm = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val readoutNode = composeRule.onNodeWithTag("dial_readout_text", useUnmergedTree = true)
+            .assertExists()
+            .fetchSemanticsNode()
+        assertEquals(
+            "No Pause (0s)",
+            readoutNode.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text
+        )
+        val decBounds = composeRule.onNodeWithTag("dial_decrement_button").assertExists().fetchSemanticsNode().boundsInRoot
+        val incBounds = composeRule.onNodeWithTag("dial_increment_button").assertExists().fetchSemanticsNode().boundsInRoot
+        composeRule.onNodeWithTag("dial_unlimited_chip").assertExists()
+        assertTrue(
+            "Expected zero readout centered between - and + buttons without clipping, readout=${readoutNode.boundsInRoot}, dec=$decBounds, inc=$incBounds",
+            readoutNode.boundsInRoot.width > 0f &&
+                readoutNode.boundsInRoot.left >= decBounds.right - 2f &&
+                readoutNode.boundsInRoot.right <= incBounds.left + 2f
+        )
+    }
+
+    @Test
+    fun `ScheduleRuleEditorDialog places all seven weekday buttons on one non-wrapping row`() {
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.ScheduleRuleEditorDialog(
+                    initialRule = com.example.data.local.ScheduleTimeRule(
+                        mode = com.example.data.local.ScheduleRuleMode.FULL_BLOCK,
+                        daysMask = BlockingScheduleEntity.WEEKDAYS_MASK,
+                        startMinutesOfDay = 9 * 60,
+                        endMinutesOfDay = 17 * 60
+                    ),
+                    isNew = true,
+                    hasWriteSecureSettings = true,
+                    onDismiss = {},
+                    onSave = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("rule_days_row").assertExists()
+        val dayIndices = (0..6).toList()
+        val tops = dayIndices.map { idx ->
+            composeRule.onNodeWithTag("rule_day_$idx").fetchSemanticsNode().boundsInRoot.top
+        }
+        val minTop = tops.min()
+        val maxTop = tops.max()
+        assertTrue("Expected all 7 weekdays on one row, got tops=$tops", (maxTop - minTop) <= 2f)
+    }
+
+    @Test
+    fun `Group grayscale hides individual Enable Grayscale switch inside AppRuleSetupScreen`() {
+        val grayGroup = AppGroupEntity(
+            id = 88L,
+            name = "Grayscale Group",
+            dailyLimitMinutes = 30,
+            grayscaleEnabled = true,
+            colorArgb = 0xFF446688
+        )
+
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.AppRuleSetupScreen(
+                    appName = "Feed App",
+                    packageName = "com.feed.app",
+                    groups = listOf(grayGroup),
+                    initialGroupId = 88L,
+                    initialLimitMinutes = 30,
+                    initialPauseSeconds = 10,
+                    initialMaxOpens = 5,
+                    initialManuallyBlocked = false,
+                    initialGrayscaleEnabled = false,
+                    initialGrayscaleExemptFromGroup = false,
+                    isExisting = true,
+                    onDismiss = {},
+                    onSave = { _, _, _, _, _, _, _, _, _, _ -> },
+                    onRemove = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("app_disable_group_grayscale_card").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("app_setup_grayscale_switch").assertDoesNotExist()
+    }
+
+    @Test
+    fun `WebsiteRuleSetupScreen hides Enable Grayscale switch when assigned group has grayscale and supports seconds cooldown`() {
+        val grayGroup = AppGroupEntity(
+            id = 89L,
+            name = "Grayscale Web Group",
+            dailyLimitMinutes = 30,
+            grayscaleEnabled = true,
+            colorArgb = 0xFF446688
+        )
+        var savedCooldownSec = -1
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.WebsiteRuleSetupScreen(
+                    initialSite = com.example.data.local.BlockedWebsiteEntity(
+                        id = 12L,
+                        domain = "news.example.com",
+                        groupId = 89L,
+                        individualLimitMinutes = 20,
+                        reopenCooldownSeconds = 30
+                    ),
+                    initialGroupId = 89L,
+                    groups = listOf(grayGroup),
+                    onDismiss = {},
+                    onSaveWebsiteRule = { _, _, _, _, _, _, _, _, _, cooldownSec ->
+                        savedCooldownSec = cooldownSec
+                    },
+                    onDeleteWebsite = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("website_setup_grayscale_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("website_cooldown_section").performScrollTo().assertExists()
+        val top0 = composeRule.onNodeWithTag("website_cooldown_section_chip_0").fetchSemanticsNode().boundsInRoot.top
+        val top15 = composeRule.onNodeWithTag("website_cooldown_section_chip_15").fetchSemanticsNode().boundsInRoot.top
+        val top30 = composeRule.onNodeWithTag("website_cooldown_section_chip_30").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Expected cooldown chips on one row, tops=($top0,$top15,$top30)",
+            kotlin.math.abs(top0 - top15) <= 2f && kotlin.math.abs(top15 - top30) <= 2f
+        )
+
+        composeRule.onNodeWithTag("website_cooldown_section_chip_15").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("save_website_dialog_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(15, savedCooldownSec)
+    }
+
+    @Test
+    fun `Reopen cooldown works in seconds for both apps and websites including backup round-trip`() = runTest {
+        assertEquals("Off", DateUtils.formatCooldownSeconds(0))
+        assertEquals("30s", DateUtils.formatCooldownSeconds(30))
+        assertEquals("1m 30s", DateUtils.formatCooldownSeconds(90))
+        assertEquals("5m", DateUtils.formatCooldownSeconds(300))
+
+        repo.saveWebsiteRule(
+            rawDomain = "video.example.com",
+            groupId = null,
+            individualLimitMinutes = 30,
+            mindfulPauseSeconds = 5,
+            maxDailyOpens = 0,
+            isManuallyBlocked = false,
+            grayscaleEnabled = false,
+            reopenCooldownSeconds = 45
+        )
+        val now = System.currentTimeMillis()
+        val armedUntil = repo.armReopenCooldownForWebsite("video.example.com", nowMillis = now)
+        assertEquals(now + 45_000L, armedUntil)
+
+        val blockedEval = repo.evaluateWebsite("video.example.com")
+        assertNotNull(blockedEval)
+        assertEquals(com.example.data.system.BlockReason.REOPEN_COOLDOWN, blockedEval!!.blockReason)
+        assertTrue(
+            "Expected active cooldown remaining seconds > 0, got ${blockedEval.reopenCooldownRemainingSeconds}",
+            blockedEval.reopenCooldownRemainingSeconds in 1L..45L
+        )
+        assertEquals(45, blockedEval.effectiveReopenCooldownSeconds)
+
+        db.stillpointDao().setWebsiteReopenCooldownUntil("video.example.com", now - 1_000L)
+        val clearEval = repo.evaluateWebsite("video.example.com")
+        assertNotNull(clearEval)
+        assertNotEquals(com.example.data.system.BlockReason.REOPEN_COOLDOWN, clearEval!!.blockReason)
+
+        val (backupJson, _) = repo.exportLimitsBackupJson()
+        repo.deleteAllLimits()
+        assertTrue(db.stillpointDao().getAllBlockedWebsitesOnce().isEmpty())
+        repo.restoreLimitsBackupJson(backupJson)
+        val restoredSite = db.stillpointDao().getBlockedWebsiteByDomain("video.example.com")
+        assertNotNull(restoredSite)
+        assertEquals(45, restoredSite!!.reopenCooldownSeconds)
+    }
+
+    @Test
+    fun `PauseBlocksFrictionDialog uses consistent PasscodeUnlockOverlay keypad when passcode is required`() {
+        val salt = com.example.data.local.PasscodeHasher.generateSalt()
+        val hash = com.example.data.local.PasscodeHasher.hashPasscode("2580", salt)
+        var passed = false
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.components.PauseBlocksFrictionDialog(
+                    difficulty = com.example.data.local.StillpointSettings.PAUSE_DIFFICULTY_STRICT,
+                    isPasscodeRequired = true,
+                    expectedPinLength = 4,
+                    requireWait = false,
+                    requirePhrase = false,
+                    requirePasscode = true,
+                    onVerifyPasscode = { pin -> com.example.data.local.PasscodeHasher.verifyPasscode(pin, salt, hash) },
+                    onPassed = { passed = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_lock_screen").assertExists()
+        composeRule.onNodeWithTag("pause_friction_pin_input").assertDoesNotExist()
+
+        "2580".forEach { d ->
+            composeRule.onNodeWithTag("settings_pin_digit_$d").performScrollTo().performClick()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected PauseBlocksFrictionDialog keypad to unlock and call onPassed", passed)
+    }
+
+    @Test
+    fun `Settings passcode gates Pause Grayscale behind PasscodeUnlockOverlay before duration picker`() {
+        val salt = com.example.data.local.PasscodeHasher.generateSalt()
+        val hash = com.example.data.local.PasscodeHasher.hashPasscode("1357", salt)
+        val grayGroup = AppGroupEntity(
+            id = 42L,
+            name = "Gray Group",
+            dailyLimitMinutes = 30,
+            grayscaleEnabled = true,
+            colorArgb = 0xFF336699
+        )
+        var pausedGrayscaleMinutes = 0
+        composeRule.setContent {
+            StillpointTheme {
+                com.example.ui.screens.SettingsScreen(
+                    uiState = StillpointUiState(
+                        hasLoadedPrefs = true,
+                        groups = listOf(
+                            com.example.data.system.GroupWithUsage(
+                                group = grayGroup,
+                                apps = emptyList(),
+                                totalMinutesToday = 0
+                            )
+                        ),
+                        settings = com.example.data.local.StillpointSettings(
+                            settingsPasscodeHash = hash,
+                            settingsPasscodeSalt = salt,
+                            settingsPasscodeLength = 4
+                        )
+                    ),
+                    onOpenPermissionsSetup = {},
+                    onPauseAllBlocks = {},
+                    onResumeAllBlocks = {},
+                    onPauseGrayscale = { pausedGrayscaleMinutes = it },
+                    onToggleFloatingTimer = {},
+                    onUpdateDailyGoal = {},
+                    onReplayOnboarding = {},
+                    onVerifySettingsPasscode = { pin ->
+                        com.example.data.local.PasscodeHasher.verifyPasscode(pin, salt, hash)
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_pause_grayscale_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_lock_screen").assertExists()
+        composeRule.onNodeWithTag("dial_confirm_button").assertDoesNotExist()
+
+        "1357".forEach { d ->
+            composeRule.onNodeWithTag("settings_pin_digit_$d").performScrollTo().performClick()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dial_confirm_button").assertExists().performClick()
+        composeRule.waitForIdle()
+        assertEquals(15, pausedGrayscaleMinutes)
     }
 }

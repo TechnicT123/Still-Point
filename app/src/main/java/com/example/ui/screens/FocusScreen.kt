@@ -15,11 +15,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -116,7 +116,7 @@ private enum class ActiveFocusDial {
     POMO_BREAK
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FocusScreen(
     uiState: StillpointUiState,
@@ -149,6 +149,8 @@ fun FocusScreen(
         excludedPackages: Set<String>,
         grayscaleEnabled: Boolean,
         lockAfterDailyGoal: Boolean,
+        fixedSessionMinutes: Int,
+        reopenCooldownSeconds: Int,
         onSaved: (Long) -> Unit
     ) -> Unit,
     onSaveSchedule: (BlockingScheduleEntity) -> Unit = {},
@@ -401,7 +403,7 @@ fun FocusScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FocusProfileSetupScreen(
     initialProfile: FocusPresetEntity,
@@ -432,6 +434,8 @@ private fun FocusProfileSetupScreen(
         excludedPackages: Set<String>,
         grayscaleEnabled: Boolean,
         lockAfterDailyGoal: Boolean,
+        fixedSessionMinutes: Int,
+        reopenCooldownSeconds: Int,
         onSaved: (Long) -> Unit
     ) -> Unit,
     onSaveSchedule: (BlockingScheduleEntity) -> Unit = {},
@@ -928,9 +932,12 @@ private fun FocusProfileSetupScreen(
                                 }
                             }
                         } else {
-                            FlowRow(
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 uiState.groups.forEach { grp ->
                                     val selected = grp.group.id in selectedGroupIds
@@ -953,7 +960,7 @@ private fun FocusProfileSetupScreen(
                                             )
                                         },
                                         label = {
-                                            Text("${grp.group.name} ($memberCount)")
+                                            Text("${grp.group.name} ($memberCount)", maxLines = 1, softWrap = false)
                                         },
                                         modifier = Modifier.testTag("focus_group_chip_${grp.group.id}")
                                     )
@@ -1120,9 +1127,12 @@ private fun FocusProfileSetupScreen(
                                     }
                                 }
 
-                                FlowRow(
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     uiState.websitePacks.forEach { pack ->
                                         val allPackSelected = pack.domains.all { it in selectedDomains }
@@ -1135,16 +1145,19 @@ private fun FocusProfileSetupScreen(
                                                     selectedDomains + pack.domains
                                                 }
                                             },
-                                            label = { Text(pack.title) }
+                                            label = { Text(pack.title, maxLines = 1, softWrap = false) }
                                         )
                                     }
                                 }
 
                                 val allDomains = (uiState.blockedWebsites.map { it.domain } + selectedDomains).distinct().sorted()
                                 if (allDomains.isNotEmpty()) {
-                                    FlowRow(
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         allDomains.forEach { domain ->
                                             val isSelected = domain in selectedDomains
@@ -1160,7 +1173,7 @@ private fun FocusProfileSetupScreen(
                                                 leadingIcon = if (isSelected) {
                                                     { Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                                 } else null,
-                                                label = { Text(domain) }
+                                                label = { Text(domain, maxLines = 1, softWrap = false) }
                                             )
                                         }
                                     }
@@ -1252,7 +1265,7 @@ private fun FocusProfileSetupScreen(
             onSaveSchedule = onSaveSchedule,
             onCommitStagedSchedules = { staged -> stagedGroupSchedules = staged },
             onDismiss = { showNewFocusGroupSetup = false },
-            onSaveGroupWithMembers = { id, name, limitMinutes, colorArgb, chosenApps, chosenWebIds, newDomains, allAppsExcept, excludedPackages, grayscaleEnabled, lockAfterDailyGoal ->
+            onSaveGroupWithMembers = { id, name, limitMinutes, colorArgb, chosenApps, chosenWebIds, newDomains, allAppsExcept, excludedPackages, grayscaleEnabled, lockAfterDailyGoal, fixedSessionMinutes, reopenCooldownSeconds ->
                 val pendingSchedules = stagedGroupSchedules
                 showNewFocusGroupSetup = false
                 onSaveFocusGroupWithMembers(
@@ -1266,7 +1279,9 @@ private fun FocusProfileSetupScreen(
                     allAppsExcept,
                     excludedPackages,
                     grayscaleEnabled,
-                    lockAfterDailyGoal
+                    lockAfterDailyGoal,
+                    fixedSessionMinutes,
+                    reopenCooldownSeconds
                 ) { savedId ->
                     pendingSchedules.forEach { sched ->
                         onSaveSchedule(
@@ -1636,7 +1651,6 @@ private fun PomodoroPhaseChip(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickFocusLaunchCard(
     uiState: StillpointUiState,
@@ -1776,30 +1790,36 @@ private fun QuickFocusLaunchCard(
             // Duration / Cadence Chips
             if (quickMode == FocusPresetEntity.TIMER_MODE_FIXED) {
                 val quickDurations = listOf(15, 25, 45, 60, 0)
-                FlowRow(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     quickDurations.forEach { mins ->
                         val label = if (mins == 0) "∞ Open" else DateUtils.formatMinutes(mins)
                         StillpointFilterChip(
                             selected = selectedDurationMinutes == mins,
                             onClick = { selectedDurationMinutes = mins },
-                            label = { Text(label) },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
                             modifier = Modifier.testTag("focus_quick_dur_${mins}m")
                         )
                     }
                 }
             } else {
-                FlowRow(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     pomoPresets.forEachIndexed { idx, (work, brk, cycles) ->
                         StillpointFilterChip(
                             selected = selectedPomoPresetIndex == idx,
                             onClick = { selectedPomoPresetIndex = idx },
-                            label = { Text("${work}m/${brk}m × $cycles") },
+                            label = { Text("${work}m/${brk}m × $cycles", maxLines = 1, softWrap = false) },
                             modifier = Modifier.testTag("focus_quick_pomo_$idx")
                         )
                     }
@@ -1814,9 +1834,12 @@ private fun QuickFocusLaunchCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FlowRow(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (allGuardedPackages.isNotEmpty() || allGuardedDomains.isNotEmpty()) {
                             StillpointFilterChip(
@@ -1827,7 +1850,7 @@ private fun QuickFocusLaunchCard(
                                 },
                                 label = {
                                     val count = allGuardedPackages.size + allGuardedDomains.size
-                                    Text("All Guarded ($count)")
+                                    Text("All Guarded ($count)", maxLines = 1, softWrap = false)
                                 },
                                 modifier = Modifier.testTag("focus_quick_all_guarded")
                             )
@@ -1852,7 +1875,7 @@ private fun QuickFocusLaunchCard(
                                             .background(Color(grp.group.colorArgb))
                                     )
                                 },
-                                label = { Text(grp.group.name) },
+                                label = { Text(grp.group.name, maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("focus_quick_group_${grp.group.id}")
                             )
                         }
@@ -1939,7 +1962,7 @@ private fun QuickFocusLaunchCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FocusProfileCard(
     profile: FocusPresetEntity,
@@ -2083,9 +2106,12 @@ private fun FocusProfileCard(
                 if (resolvedTargetLabels.isNotEmpty()) {
                     val visibleTargets = resolvedTargetLabels.take(4)
                     val remainingCount = (resolvedTargetLabels.size - visibleTargets.size).coerceAtLeast(0)
-                    FlowRow(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         visibleTargets.forEach { label ->
                             Surface(
@@ -2097,6 +2123,7 @@ private fun FocusProfileCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
@@ -2111,6 +2138,8 @@ private fun FocusProfileCard(
                                     text = "+$remainingCount more",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
@@ -2139,7 +2168,12 @@ private fun FocusProfileCard(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (hasTargets) "Start Focus" else "Set Up Targets")
+                        Text(
+                            text = if (hasTargets) "Start Focus" else "Set Up Targets",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     StillpointOutlinedButton(
                         onClick = onEdit,
@@ -2148,7 +2182,7 @@ private fun FocusProfileCard(
                     ) {
                         Icon(Icons.Rounded.Edit, contentDescription = "Edit ${profile.name}", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit")
+                        Text("Edit", maxLines = 1, softWrap = false)
                     }
                 }
             }

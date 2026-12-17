@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -69,9 +68,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.PasscodeHasher
 import com.example.data.local.StillpointSettings
@@ -921,6 +919,7 @@ fun PauseBlocksFrictionDialog(
     requireWait: Boolean? = null,
     requirePhrase: Boolean? = null,
     requirePasscode: Boolean? = null,
+    expectedPinLength: Int = 0,
     subjectLabel: String? = null
 ) {
     val safeWait = customWaitSeconds.coerceIn(
@@ -949,13 +948,38 @@ fun PauseBlocksFrictionDialog(
         null
     }
     val requirePin = effectivePinEnabled
+    val hasPrePinFriction = requiredWaitSeconds > 0 || requiredPhrase != null
+
+    var showPasscodeUnlock by remember(requirePin, hasPrePinFriction) {
+        mutableStateOf(requirePin && !hasPrePinFriction)
+    }
+
+    if (showPasscodeUnlock) {
+        val unlockTitle = if (subjectLabel.isNullOrBlank()) {
+            "Unlock Pause Blocks"
+        } else {
+            "Unlock Pause $subjectLabel"
+        }
+        val unlockSubtitle = if (subjectLabel.isNullOrBlank()) {
+            "Enter your passcode to temporarily pause Still Point blocks."
+        } else {
+            "Enter your passcode to temporarily pause $subjectLabel."
+        }
+        PasscodeUnlockOverlay(
+            title = unlockTitle,
+            subtitle = unlockSubtitle,
+            expectedPinLength = expectedPinLength,
+            onVerifyPasscode = onVerifyPasscode,
+            onUnlocked = onPassed,
+            onDismiss = onDismiss
+        )
+        return
+    }
 
     var remainingSeconds by remember(effectiveWaitEnabled, requiredWaitSeconds) {
         mutableIntStateOf(requiredWaitSeconds)
     }
     var phraseInput by remember { mutableStateOf("") }
-    var pinInput by remember { mutableStateOf("") }
-    var pinError by remember { mutableStateOf<String?>(null) }
     var isForegroundActive by remember { mutableStateOf(true) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -989,7 +1013,7 @@ fun PauseBlocksFrictionDialog(
     val waitComplete = remainingSeconds <= 0
     val phraseMatches = requiredPhrase == null ||
         phraseInput.trim().equals(requiredPhrase, ignoreCase = true)
-    val canProceed = waitComplete && phraseMatches && (!requirePin || pinInput.length >= PasscodeHasher.MIN_PASSCODE_LENGTH)
+    val canProceed = waitComplete && phraseMatches
 
     val waitProgress = if (requiredWaitSeconds > 0) {
         1f - (remainingSeconds.toFloat() / requiredWaitSeconds.toFloat())
@@ -1026,7 +1050,7 @@ fun PauseBlocksFrictionDialog(
                     text = if (subjectLabel.isNullOrBlank()) {
                         "Pause protection is active to prevent impulsive bypassing of your limits."
                     } else {
-                        "Pause protection is active before pausing blocks for $subjectLabel."
+                        "Pause protection is active before pausing $subjectLabel."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1107,53 +1131,44 @@ fun PauseBlocksFrictionDialog(
                 }
 
                 if (requirePin) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        OutlinedTextField(
-                            value = pinInput,
-                            onValueChange = { raw ->
-                                pinInput = raw.filter { it.isDigit() }.take(PasscodeHasher.MAX_PASSCODE_LENGTH)
-                                pinError = null
-                            },
-                            label = { Text("Limits Passcode") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pause_friction_pin_input")
-                        )
-                        if (pinError != null) {
-                            Text(
-                                text = pinError.orEmpty(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Next step: enter your Limits Passcode on the unlock keypad.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         },
         confirmButton = {
             StillpointButton(
                 onClick = {
-                    if (requirePin && !onVerifyPasscode(pinInput)) {
-                        pinError = "Incorrect passcode"
-                        return@StillpointButton
+                    if (requirePin) {
+                        showPasscodeUnlock = true
+                    } else {
+                        onPassed()
                     }
-                    onPassed()
                 },
                 enabled = canProceed,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 modifier = Modifier.testTag("pause_friction_confirm_button")
             ) {
-                Text(if (remainingSeconds > 0) "Wait ${remainingSeconds}s" else "Continue to Pause")
+                Text(
+                    text = when {
+                        remainingSeconds > 0 -> "Wait ${remainingSeconds}s"
+                        requirePin -> "Enter Passcode"
+                        else -> "Continue"
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         },
         dismissButton = {
             StillpointOutlinedButton(onClick = onDismiss) {
-                Text("Stay Focused")
+                Text("Stay Focused", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
     )
 }
+

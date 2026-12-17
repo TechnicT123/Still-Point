@@ -2,16 +2,29 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,17 +36,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FilterBAndW
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,30 +67,118 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.StillpointSettings
 import com.example.data.system.DateUtils
+import com.example.data.system.InstalledAppInfo
+import com.example.data.system.InstalledAppsProvider
 import com.example.ui.PermissionSnapshot
+import com.example.ui.components.AppIconBadge
 import com.example.ui.components.CircularDialPickerDialog
 import com.example.ui.components.DialMetricButton
 import com.example.ui.components.DialPickerConfig
+import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LocalStillpointColors
+import com.example.ui.theme.LocalStillpointThemeStyle
 import com.example.ui.theme.StillpointAppBackdrop
 import com.example.ui.theme.StillpointButton
+import com.example.ui.theme.StillpointFilterChip
 import com.example.ui.theme.StillpointIconButton
+import com.example.ui.theme.StillpointMotion
 import com.example.ui.theme.StillpointOutlinedButton
 import com.example.ui.theme.StillpointProgressBar
+import com.example.ui.theme.StillpointSegmentOption
+import com.example.ui.theme.StillpointSegmentedRow
 import com.example.ui.theme.StillpointSurfaceCard
+import com.example.ui.theme.StillpointSwitch
 import com.example.ui.theme.StillpointTextButton
+import com.example.ui.theme.StillpointTonalButton
+import com.example.ui.theme.ThemeDarkMode
+import com.example.ui.theme.aeroGlossSurface
+
+private data class OnboardingFeatureHighlight(
+    val id: String,
+    val title: String,
+    val badge: String,
+    val summary: String,
+    val demoLine: String,
+    val icon: ImageVector
+)
+
+private val OnboardingFeatures = listOf(
+    OnboardingFeatureHighlight(
+        id = "pause",
+        title = "Mindful Pauses & Cooldowns",
+        badge = "Intentional Opens",
+        summary = "Take a calm breath before distracting apps open, pick a session length (or lock a preset length), and require a cooldown before reopening.",
+        demoLine = "Breathe 8s • Open for 10m • 15m reopen cooldown",
+        icon = Icons.Rounded.SelfImprovement
+    ),
+    OnboardingFeatureHighlight(
+        id = "groups",
+        title = "App, Shorts & Website Groups",
+        badge = "Shared Budgets",
+        summary = "Combine social apps, YouTube Shorts, and browser websites under one shared daily budget—with VPN-free website protection.",
+        demoLine = "Social & Feeds • 45m/day across apps & sites",
+        icon = Icons.Rounded.Tune
+    ),
+    OnboardingFeatureHighlight(
+        id = "grayscale",
+        title = "Focus Mode, Schedules & Grayscale",
+        badge = "Deep Focus",
+        summary = "Run Pomodoro sessions, schedule quiet hours, and fade distracting apps to true grayscale—with quick color breaks whenever needed.",
+        demoLine = "Workday 9am–5pm • Grayscale + Scheduled Blocks",
+        icon = Icons.Rounded.FilterBAndW
+    ),
+    OnboardingFeatureHighlight(
+        id = "overlay",
+        title = "Customizable Timer & Local Backup",
+        badge = "100% Private",
+        summary = "Resize and fade the floating session timer to fit your screen, and back up every group, app, site, and schedule locally.",
+        demoLine = "Adjustable size & opacity • On-device JSON backup",
+        icon = Icons.Rounded.Timer
+    )
+)
+
+private data class OnboardingAccentOption(
+    val name: String,
+    val argb: Long
+)
+
+private val OnboardingAccentOptions = listOf(
+    OnboardingAccentOption("Default", 0L),
+    OnboardingAccentOption("Aqua", 0xFF009CE8L),
+    OnboardingAccentOption("Forest", 0xFF2E7D5BL),
+    OnboardingAccentOption("Violet", 0xFF7B5CE0L),
+    OnboardingAccentOption("Coral", 0xFFD9644BL),
+    OnboardingAccentOption("Amber", 0xFFD68A18L),
+    OnboardingAccentOption("Rose", 0xFFC94A7CL),
+    OnboardingAccentOption("Teal", 0xFF008F8CL)
+)
+
+private val OnboardingStepTitles = listOf(
+    "Features",
+    "Theme",
+    "First Limit",
+    "Daily Goal",
+    "Permissions"
+)
 
 @Composable
 fun OnboardingScreen(
@@ -78,12 +192,37 @@ fun OnboardingScreen(
     onRequestOverlayPermission: () -> Unit,
     onUpdateDailyGoal: (Int) -> Unit,
     onCompleteOnboarding: () -> Unit,
+    settings: StillpointSettings = StillpointSettings(dailyGoalMinutes = initialDailyGoalMinutes),
+    installedApps: List<InstalledAppInfo> = emptyList(),
+    appsProvider: InstalledAppsProvider? = null,
+    onSelectThemePreset: (String) -> Unit = {},
+    onSelectThemeDarkMode: (String) -> Unit = {},
+    onSelectCustomAccentColor: (Long) -> Unit = {},
+    onToggleAeroAnimatedBubbles: (Boolean) -> Unit = {},
+    onSaveFirstGroup: (
+        name: String,
+        dailyLimitMinutes: Int,
+        fixedSessionMinutes: Int,
+        reopenCooldownSeconds: Int,
+        selectedApps: List<InstalledAppInfo>,
+        onSaved: () -> Unit
+    ) -> Unit = { _, _, _, _, _, onSaved -> onSaved() },
     modifier: Modifier = Modifier
 ) {
-    var currentStep by remember { mutableIntStateOf(0) }
-    val totalSteps = 5
+    var currentStep by rememberSaveable { mutableIntStateOf(0) }
+    val totalSteps = OnboardingStepTitles.size
     var dailyGoal by remember(initialDailyGoalMinutes) { mutableIntStateOf(initialDailyGoalMinutes) }
     var showGoalDial by remember { mutableStateOf(false) }
+
+    // First-limit interactive state preserved across steps
+    var firstLimitName by rememberSaveable { mutableStateOf("Social & Feeds") }
+    var firstLimitDailyMinutes by rememberSaveable { mutableIntStateOf(45) }
+    var firstLimitUsePresetSession by rememberSaveable { mutableStateOf(false) }
+    var firstLimitPresetMinutes by rememberSaveable { mutableIntStateOf(10) }
+    var firstLimitCooldownSeconds by rememberSaveable { mutableIntStateOf(0) }
+    var selectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var savedFirstLimitSummary by rememberSaveable { mutableStateOf<String?>(null) }
+
     val extended = LocalStillpointColors.current
 
     BackHandler(enabled = currentStep > 0) {
@@ -102,21 +241,29 @@ fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 640.dp)
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .padding(horizontal = 22.dp, vertical = 14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Step ${currentStep + 1} of $totalSteps",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Step ${currentStep + 1} of $totalSteps",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = OnboardingStepTitles[currentStep],
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         StillpointIconButton(
                             onClick = onRefreshPermissions,
@@ -151,7 +298,7 @@ fun OnboardingScreen(
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Box(
                     modifier = Modifier
@@ -160,35 +307,89 @@ fun OnboardingScreen(
                 ) {
                     AnimatedContent(targetState = currentStep, label = "onboarding_step") { step ->
                         when (step) {
-                            0 -> OnboardingWelcomeStep()
-                            1 -> OnboardingAccessibilityStep(
-                                isGranted = permissions.hasAccessibility,
-                                accentColor = extended.calmGreen,
-                                onRequestAccessibility = onRequestAccessibility
+                            0 -> OnboardingFeatureTourStep()
+                            1 -> OnboardingThemeStep(
+                                settings = settings,
+                                onSelectThemePreset = onSelectThemePreset,
+                                onSelectThemeDarkMode = onSelectThemeDarkMode,
+                                onSelectCustomAccentColor = onSelectCustomAccentColor,
+                                onToggleAeroAnimatedBubbles = onToggleAeroAnimatedBubbles
                             )
-                            2 -> OnboardingBackgroundAndUsageStep(
-                                hasBattery = permissions.hasBackgroundBattery,
-                                hasUsage = permissions.hasUsageAccess,
-                                accentColor = extended.calmGreen,
-                                onRequestBattery = onRequestBackgroundBattery,
-                                onRequestUsage = onRequestUsageAccess
+                            2 -> OnboardingFirstLimitStep(
+                                installedApps = installedApps,
+                                appsProvider = appsProvider,
+                                groupName = firstLimitName,
+                                onGroupNameChange = {
+                                    firstLimitName = it
+                                    savedFirstLimitSummary = null
+                                },
+                                dailyLimitMinutes = firstLimitDailyMinutes,
+                                onDailyLimitChange = {
+                                    firstLimitDailyMinutes = it
+                                    savedFirstLimitSummary = null
+                                },
+                                usePresetSession = firstLimitUsePresetSession,
+                                onUsePresetSessionChange = {
+                                    firstLimitUsePresetSession = it
+                                    savedFirstLimitSummary = null
+                                },
+                                presetSessionMinutes = firstLimitPresetMinutes,
+                                onPresetSessionMinutesChange = {
+                                    firstLimitPresetMinutes = it
+                                    savedFirstLimitSummary = null
+                                },
+                                cooldownSeconds = firstLimitCooldownSeconds,
+                                onCooldownSecondsChange = {
+                                    firstLimitCooldownSeconds = it
+                                    savedFirstLimitSummary = null
+                                },
+                                selectedPackages = selectedPackages,
+                                onTogglePackage = { pkg ->
+                                    selectedPackages = if (pkg in selectedPackages) {
+                                        selectedPackages - pkg
+                                    } else {
+                                        selectedPackages + pkg
+                                    }
+                                    savedFirstLimitSummary = null
+                                },
+                                savedSummary = savedFirstLimitSummary,
+                                onSaveGroup = { chosenApps ->
+                                    val cleanName = firstLimitName.trim().ifEmpty { "My First Limit" }
+                                    val fixedMins = if (firstLimitUsePresetSession) firstLimitPresetMinutes else 0
+                                    onSaveFirstGroup(
+                                        cleanName,
+                                        firstLimitDailyMinutes,
+                                        fixedMins,
+                                        firstLimitCooldownSeconds,
+                                        chosenApps
+                                    ) {
+                                        val countLabel = if (chosenApps.size == 1) "1 app" else "${chosenApps.size} apps"
+                                        savedFirstLimitSummary = "$cleanName saved ($countLabel • ${DateUtils.formatMinutes(firstLimitDailyMinutes)}/day)"
+                                    }
+                                }
                             )
-                            3 -> OnboardingOverlayAndNotificationsStep(
-                                hasNotifications = permissions.hasNotifications,
-                                hasOverlay = permissions.hasOverlayPermission,
-                                onRequestNotifications = onRequestNotifications,
-                                onRequestOverlay = onRequestOverlayPermission
-                            )
-                            else -> OnboardingGoalAndSummaryStep(
-                                permissions = permissions,
+                            3 -> OnboardingDailyGoalStep(
                                 dailyGoalMinutes = dailyGoal,
+                                onSelectQuickGoal = { picked ->
+                                    dailyGoal = picked
+                                    onUpdateDailyGoal(picked)
+                                },
                                 onOpenGoalDial = { showGoalDial = true }
+                            )
+                            else -> OnboardingPermissionsStep(
+                                permissions = permissions,
+                                accentColor = extended.calmGreen,
+                                onRequestAccessibility = onRequestAccessibility,
+                                onRequestUsage = onRequestUsageAccess,
+                                onRequestBattery = onRequestBackgroundBattery,
+                                onRequestOverlay = onRequestOverlayPermission,
+                                onRequestNotifications = onRequestNotifications
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -228,7 +429,12 @@ fun OnboardingScreen(
                             )
                     ) {
                         Text(
-                            if (currentStep < totalSteps - 1) "Continue" else "Enter Still Point"
+                            when (currentStep) {
+                                0 -> "Get Started"
+                                2 -> if (savedFirstLimitSummary != null) "Continue" else "Continue Without Limit"
+                                totalSteps - 1 -> "Enter Still Point"
+                                else -> "Continue"
+                            }
                         )
                     }
                 }
@@ -261,8 +467,15 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun OnboardingWelcomeStep() {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun OnboardingFeatureTourStep() {
+    var activeFeatureId by rememberSaveable { mutableStateOf(OnboardingFeatures.first().id) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_step_features"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         StillpointSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
@@ -275,18 +488,18 @@ private fun OnboardingWelcomeStep() {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp)
-                        .alpha(0.35f)
+                        .height(168.dp)
+                        .alpha(0.34f)
                 )
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
@@ -295,15 +508,16 @@ private fun OnboardingWelcomeStep() {
                             imageVector = Icons.Rounded.SelfImprovement,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                     Text(
                         text = "Welcome to Still Point",
-                        style = MaterialTheme.typography.headlineMedium
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Take back intentional focus with grouped app & website budgets, mindful breathing pauses, and recurring schedules.",
+                        text = "Reclaim calm, intentional phone time. Here is a quick tour of what Still Point can do before we personalize your setup.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -311,83 +525,762 @@ private fun OnboardingWelcomeStep() {
             }
         }
 
-        OnboardingBulletCard(
-            title = "VPN-Free Website Guard",
-            description = "Blocks distracting domains directly inside supported browsers so you can keep your personal VPN running."
+        Text(
+            text = "What Still Point can do",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
-        OnboardingBulletCard(
-            title = "Unified App & Site Groups",
-            description = "Group social apps and websites under one shared daily budget or guard all new installs except essentials."
-        )
-        OnboardingBulletCard(
-            title = "4 Quick Setup Steps",
-            description = "Let's grant the core Android permissions so limits, timers, and schedules run reliably in the background."
-        )
-    }
-}
 
-@Composable
-private fun OnboardingBulletCard(title: String, description: String) {
-    StillpointSurfaceCard(
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        OnboardingFeatures.forEach { feature ->
+            val expanded = feature.id == activeFeatureId
+            StillpointSurfaceCard(
+                shape = RoundedCornerShape(20.dp),
+                containerColor = if (expanded) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                onClick = { activeFeatureId = feature.id },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_feature_${feature.id}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (expanded) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = feature.icon,
+                                contentDescription = null,
+                                tint = if (expanded) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = feature.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = feature.badge,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = feature.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = expandVertically(StillpointMotion.expandSpec()) + fadeIn(),
+                        exit = shrinkVertically(StillpointMotion.expandSpec()) + fadeOut()
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = feature.demoLine,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun OnboardingAccessibilityStep(
-    isGranted: Boolean,
-    accentColor: androidx.compose.ui.graphics.Color,
-    onRequestAccessibility: () -> Unit
+private fun OnboardingThemeStep(
+    settings: StillpointSettings,
+    onSelectThemePreset: (String) -> Unit,
+    onSelectThemeDarkMode: (String) -> Unit,
+    onSelectCustomAccentColor: (Long) -> Unit,
+    onToggleAeroAnimatedBubbles: (Boolean) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Enable App & Browser Guard",
-            style = MaterialTheme.typography.headlineMedium
+    val currentPreset = AppThemePreset.fromId(settings.themePreset)
+    val currentDarkMode = ThemeDarkMode.fromId(settings.themeDarkMode)
+    val isAeroActive = currentPreset == AppThemePreset.FRUTIGER_AERO
+    val style = LocalStillpointThemeStyle.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_step_theme"),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Pick Your Style",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Choose a look that feels calm and inviting. The app and mindful pause screens match your theme live.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Theme preset cards
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppThemePreset.entries.forEach { preset ->
+                val selected = preset == currentPreset
+                val shape = RoundedCornerShape(22.dp)
+                val containerColor = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(shape)
+                        .then(
+                            if (style.isSkeuomorphicAero) {
+                                Modifier.aeroGlossSurface(
+                                    shape = shape,
+                                    containerColor = containerColor,
+                                    isTonalOrOutlined = true,
+                                    isDark = style.isDark,
+                                    enabled = true
+                                )
+                            } else {
+                                Modifier.background(containerColor)
+                            }
+                        )
+                        .border(
+                            width = if (selected) 2.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            shape = shape
+                        )
+                        .clickable(role = Role.RadioButton) { onSelectThemePreset(preset.id) }
+                        .padding(14.dp)
+                        .testTag("onboarding_theme_preset_${preset.id}")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            preset.previewSurface,
+                                            preset.previewPrimary.copy(alpha = 0.45f),
+                                            preset.previewSecondary.copy(alpha = 0.40f)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(preset.previewPrimary)
+                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(preset.previewSecondary)
+                                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Selected theme",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .align(Alignment.CenterEnd)
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = preset.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = preset.tagline,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                minLines = 2,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Light / Dark / Auto
+        StillpointSurfaceCard(
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Brightness & Accent",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                StillpointSegmentedRow(
+                    options = ThemeDarkMode.entries.map { mode ->
+                        StillpointSegmentOption(
+                            label = mode.label,
+                            testTag = "onboarding_dark_mode_${mode.id}"
+                        )
+                    },
+                    selectedIndex = ThemeDarkMode.entries.indexOf(currentDarkMode),
+                    onSelect = { idx -> onSelectThemeDarkMode(ThemeDarkMode.entries[idx].id) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OnboardingAccentOptions.forEach { swatch ->
+                        val selected = settings.customAccentColorArgb == swatch.argb
+                        val color = if (swatch.argb == 0L) {
+                            currentPreset.previewPrimary
+                        } else {
+                            Color(swatch.argb.toInt() or (0xFF shl 24))
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(role = Role.RadioButton) { onSelectCustomAccentColor(swatch.argb) }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .testTag("onboarding_accent_${swatch.name.lowercase()}")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onBackground else Color.White.copy(alpha = 0.55f),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "${swatch.name} selected",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = swatch.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = isAeroActive) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BubbleChart,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Floating Aero Bubbles",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Drift soft glass bubbles across backgrounds",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            StillpointSwitch(
+                                checked = settings.aeroAnimatedBubbles,
+                                onCheckedChange = onToggleAeroAnimatedBubbles,
+                                modifier = Modifier.testTag("onboarding_aero_bubbles_switch")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingFirstLimitStep(
+    installedApps: List<InstalledAppInfo>,
+    appsProvider: InstalledAppsProvider?,
+    groupName: String,
+    onGroupNameChange: (String) -> Unit,
+    dailyLimitMinutes: Int,
+    onDailyLimitChange: (Int) -> Unit,
+    usePresetSession: Boolean,
+    onUsePresetSessionChange: (Boolean) -> Unit,
+    presetSessionMinutes: Int,
+    onPresetSessionMinutesChange: (Int) -> Unit,
+    cooldownSeconds: Int,
+    onCooldownSecondsChange: (Int) -> Unit,
+    selectedPackages: Set<String>,
+    onTogglePackage: (String) -> Unit,
+    savedSummary: String?,
+    onSaveGroup: (List<InstalledAppInfo>) -> Unit
+) {
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    val availableApps = remember(installedApps) {
+        val shortsItem = InstalledAppInfo(
+            packageName = InstalledAppsProvider.YOUTUBE_SHORTS_VIRTUAL_PACKAGE,
+            appName = InstalledAppsProvider.YOUTUBE_SHORTS_DISPLAY_NAME
         )
-        Text(
-            text = "Still Point uses Android Accessibility to detect when a guarded app or distracting website opens—without intercepting your network via a VPN.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        PermissionSetupItem(
-            icon = Icons.Rounded.Shield,
-            title = "Accessibility Service",
-            badge = "Essential",
-            description = "Required for automatic mindful pauses, schedule locks, and in-browser website blocking.",
-            isGranted = isGranted,
-            actionLabel = if (isGranted) "Enabled" else "Enable Now",
-            onAction = onRequestAccessibility,
-            accentColor = accentColor,
-            testTag = "onboarding_accessibility_button"
-        )
-        if (isGranted) {
+        val filtered = installedApps.filterNot {
+            InstalledAppsProvider.isYouTubeShortsPackage(it.packageName)
+        }
+        listOf(shortsItem) + filtered
+    }
+
+    val displayedApps = remember(availableApps, searchQuery, selectedPackages) {
+        val q = searchQuery.trim().lowercase()
+        val matching = if (q.isEmpty()) {
+            availableApps
+        } else {
+            availableApps.filter {
+                it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            }
+        }
+        matching.sortedWith(
+            compareBy<InstalledAppInfo>(
+                { it.packageName !in selectedPackages },
+                { !InstalledAppsProvider.isYouTubeShortsPackage(it.packageName) },
+                { it.appName.lowercase() }
+            )
+        ).take(30)
+    }
+
+    val chosenApps = remember(availableApps, selectedPackages) {
+        availableApps.filter { it.packageName in selectedPackages }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_step_first_limit"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Create Your First Limit",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Pick a few apps you want to be more intentional with. You can edit this or add websites and schedules anytime.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (savedSummary != null) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = accentColor.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("onboarding_first_limit_saved_card")
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = savedSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+
+        // Starter Group Name + Quick Templates
+        StillpointSurfaceCard(
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = groupName,
+                    onValueChange = onGroupNameChange,
+                    label = { Text("Limit Group Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_limit_name_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor)
-                    Spacer(modifier = Modifier.width(10.dp))
+                    listOf("Social & Feeds", "Short Videos", "Entertainment", "Games").forEach { presetName ->
+                        StillpointFilterChip(
+                            selected = groupName.equals(presetName, ignoreCase = true),
+                            onClick = { onGroupNameChange(presetName) },
+                            label = { Text(presetName, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                // Daily Limit chips
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "Accessibility Service is active! Tap Continue below.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = accentColor,
-                        fontWeight = FontWeight.Medium
+                        text = "Daily Budget: ${DateUtils.formatMinutes(dailyLimitMinutes)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(20, 30, 45, 60, 90, 120).forEach { mins ->
+                            StillpointFilterChip(
+                                selected = dailyLimitMinutes == mins,
+                                onClick = { onDailyLimitChange(mins) },
+                                label = { Text(DateUtils.formatMinutes(mins), maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("onboarding_limit_budget_$mins")
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                // Session Length Mode (Ask vs Preset)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Open Session Length",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    StillpointSegmentedRow(
+                        options = listOf(
+                            StillpointSegmentOption(label = "Ask Each Time", testTag = "onboarding_session_ask"),
+                            StillpointSegmentOption(label = "Preset Length", testTag = "onboarding_session_preset")
+                        ),
+                        selectedIndex = if (usePresetSession) 1 else 0,
+                        onSelect = { idx -> onUsePresetSessionChange(idx == 1) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    AnimatedVisibility(visible = usePresetSession) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(5, 10, 15, 20).forEach { mins ->
+                                StillpointFilterChip(
+                                    selected = presetSessionMinutes == mins,
+                                    onClick = { onPresetSessionMinutesChange(mins) },
+                                    label = { Text("${mins}m preset", maxLines = 1, softWrap = false) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                // Optional Reopen Cooldown
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HourglassTop,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Reopen Cooldown",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(0, 15, 30, 60, 300, 900).forEach { sec ->
+                            StillpointFilterChip(
+                                selected = cooldownSeconds == sec,
+                                onClick = { onCooldownSecondsChange(sec) },
+                                label = {
+                                    Text(
+                                        text = if (sec == 0) "Off" else DateUtils.formatCooldownSeconds(sec),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                },
+                                modifier = Modifier.testTag("onboarding_cooldown_$sec")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // App Picker Card
+        StillpointSurfaceCard(
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Select Apps (${selectedPackages.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (selectedPackages.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = "${selectedPackages.size} chosen",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search apps…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_app_search_input")
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    displayedApps.take(12).forEach { app ->
+                        val checked = app.packageName in selectedPackages
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (checked) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            border = if (checked) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f))
+                            } else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onTogglePackage(app.packageName) }
+                                .testTag("onboarding_app_option_${app.packageName}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (appsProvider != null) {
+                                    AppIconBadge(
+                                        packageName = app.packageName,
+                                        appName = app.appName,
+                                        appsProvider = appsProvider,
+                                        size = 30.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Apps,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Text(
+                                    text = app.appName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { onTogglePackage(app.packageName) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                StillpointTonalButton(
+                    onClick = { onSaveGroup(chosenApps) },
+                    enabled = chosenApps.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("onboarding_save_first_limit_button")
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (savedSummary != null) "Update First Limit" else "Save First Limit"
                     )
                 }
             }
@@ -396,106 +1289,29 @@ private fun OnboardingAccessibilityStep(
 }
 
 @Composable
-private fun OnboardingBackgroundAndUsageStep(
-    hasBattery: Boolean,
-    hasUsage: Boolean,
-    accentColor: androidx.compose.ui.graphics.Color,
-    onRequestBattery: () -> Unit,
-    onRequestUsage: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Background Reliability & Screen Time",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text(
-            text = "Keep Still Point awake for timed sessions and pull accurate daily screen time for your overview graph.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        PermissionSetupItem(
-            icon = Icons.Rounded.BatteryChargingFull,
-            title = "Allow Running in Background",
-            badge = "Essential",
-            description = "Prevents Android from sleeping Still Point's session countdowns and active schedules.",
-            isGranted = hasBattery,
-            actionLabel = if (hasBattery) "Unrestricted" else "Allow",
-            onAction = onRequestBattery,
-            accentColor = accentColor,
-            testTag = "onboarding_battery_button"
-        )
-        PermissionSetupItem(
-            icon = Icons.Rounded.QueryStats,
-            title = "Usage Access",
-            badge = "Essential",
-            description = "Reads daily app usage totals so your Home graph, group limits, and reports stay accurate.",
-            isGranted = hasUsage,
-            actionLabel = if (hasUsage) "Granted" else "Grant",
-            onAction = onRequestUsage,
-            accentColor = accentColor,
-            testTag = "onboarding_usage_button"
-        )
-    }
-}
-
-@Composable
-private fun OnboardingOverlayAndNotificationsStep(
-    hasNotifications: Boolean,
-    hasOverlay: Boolean,
-    onRequestNotifications: () -> Unit,
-    onRequestOverlay: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Floating Timer & Notifications",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text(
-            text = "Display a gentle floating countdown pill when you open an app intentionally, and show session status alerts.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        PermissionSetupItem(
-            icon = Icons.Rounded.NotificationsActive,
-            title = "Notifications",
-            badge = "Recommended",
-            description = "Shows active timed session remaining time and Focus Mode controls in the shade.",
-            isGranted = hasNotifications,
-            actionLabel = if (hasNotifications) "Allowed" else "Allow",
-            onAction = onRequestNotifications,
-            accentColor = MaterialTheme.colorScheme.primary,
-            testTag = "onboarding_notifications_button"
-        )
-        PermissionSetupItem(
-            icon = Icons.Rounded.PictureInPictureAlt,
-            title = "Display Over Other Apps",
-            badge = "Recommended",
-            description = "Shows the draggable countdown timer overlay inside limited apps.",
-            isGranted = hasOverlay,
-            actionLabel = if (hasOverlay) "Allowed" else "Allow",
-            onAction = onRequestOverlay,
-            accentColor = MaterialTheme.colorScheme.primary,
-            testTag = "onboarding_overlay_button"
-        )
-    }
-}
-
-@Composable
-private fun OnboardingGoalAndSummaryStep(
-    permissions: PermissionSnapshot,
+private fun OnboardingDailyGoalStep(
     dailyGoalMinutes: Int,
+    onSelectQuickGoal: (Int) -> Unit,
     onOpenGoalDial: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Set Your Daily Goal",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Text(
-            text = "Choose a healthy daily screen time goal for your Home screen overview graph. You can adjust this anytime in Settings.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_step_goal"),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Set Your Daily Goal",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Pick a realistic daily screen time target for your Home screen overview. You can even lock specific app groups automatically once you hit it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         DialMetricButton(
             label = "Daily Screen Time Goal",
@@ -506,39 +1322,127 @@ private fun OnboardingGoalAndSummaryStep(
         )
 
         StillpointSurfaceCard(
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Quick Presets",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(60, 90, 120, 180, 240).forEach { mins ->
+                        StillpointFilterChip(
+                            selected = dailyGoalMinutes == mins,
+                            onClick = { onSelectQuickGoal(mins) },
+                            label = { Text(DateUtils.formatMinutes(mins), maxLines = 1, softWrap = false) },
+                            modifier = Modifier.testTag("onboarding_goal_preset_$mins")
+                        )
+                    }
+                }
+            }
+        }
+
+        StillpointSurfaceCard(
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "Tip: In Settings you can choose app groups that automatically lock for the day after reaching your daily goal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingPermissionsStep(
+    permissions: PermissionSnapshot,
+    accentColor: Color,
+    onRequestAccessibility: () -> Unit,
+    onRequestUsage: () -> Unit,
+    onRequestBattery: () -> Unit,
+    onRequestOverlay: () -> Unit,
+    onRequestNotifications: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_step_permissions"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Turn On Protections",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Grant Android permissions so Still Point can show mindful pauses, track usage accurately, and display your floating session timer.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        StillpointSurfaceCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.primaryContainer
         ) {
             Row(
-                modifier = Modifier.padding(18.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Timer,
+                        imageVector = if (permissions.corePermissionsReady) Icons.Rounded.CheckCircle else Icons.Rounded.Shield,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "${permissions.readinessCount} / 5 Permissions Ready",
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
                         text = if (permissions.corePermissionsReady) {
-                            "You're all set! Start organizing your apps, websites, and groups."
+                            "Core protections are ready! Tap Enter Still Point below."
                         } else {
-                            "You can enable any remaining permissions anytime from the Settings tab."
+                            "Enable the 3 essential permissions below, or finish anytime in Settings."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
@@ -546,5 +1450,78 @@ private fun OnboardingGoalAndSummaryStep(
                 }
             }
         }
+
+        Text(
+            text = "Essential",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+
+        PermissionSetupItem(
+            icon = Icons.Rounded.Shield,
+            title = "Accessibility Service",
+            badge = "Essential",
+            description = "Detects guarded apps & browser websites for mindful pauses and blocks (no VPN needed).",
+            isGranted = permissions.hasAccessibility,
+            actionLabel = if (permissions.hasAccessibility) "Enabled" else "Enable",
+            onAction = onRequestAccessibility,
+            accentColor = accentColor,
+            testTag = "onboarding_accessibility_button"
+        )
+        PermissionSetupItem(
+            icon = Icons.Rounded.QueryStats,
+            title = "Usage Access",
+            badge = "Essential",
+            description = "Reads daily app usage totals for your Home overview and group budgets.",
+            isGranted = permissions.hasUsageAccess,
+            actionLabel = if (permissions.hasUsageAccess) "Granted" else "Grant",
+            onAction = onRequestUsage,
+            accentColor = accentColor,
+            testTag = "onboarding_usage_button"
+        )
+        PermissionSetupItem(
+            icon = Icons.Rounded.BatteryChargingFull,
+            title = "Allow Running in Background",
+            badge = "Essential",
+            description = "Prevents Android from sleeping session timers and recurring schedules.",
+            isGranted = permissions.hasBackgroundBattery,
+            actionLabel = if (permissions.hasBackgroundBattery) "Unrestricted" else "Allow",
+            onAction = onRequestBattery,
+            accentColor = accentColor,
+            testTag = "onboarding_battery_button"
+        )
+
+        Text(
+            text = "Recommended",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+        )
+
+        PermissionSetupItem(
+            icon = Icons.Rounded.PictureInPictureAlt,
+            title = "Display Over Other Apps",
+            badge = "Recommended",
+            description = "Shows the customizable floating countdown timer inside limited apps.",
+            isGranted = permissions.hasOverlayPermission,
+            actionLabel = if (permissions.hasOverlayPermission) "Allowed" else "Allow",
+            onAction = onRequestOverlay,
+            accentColor = MaterialTheme.colorScheme.primary,
+            testTag = "onboarding_overlay_button"
+        )
+        PermissionSetupItem(
+            icon = Icons.Rounded.NotificationsActive,
+            title = "Notifications",
+            badge = "Recommended",
+            description = "Shows active timed sessions and Focus Mode progress in your shade.",
+            isGranted = permissions.hasNotifications,
+            actionLabel = if (permissions.hasNotifications) "Allowed" else "Allow",
+            onAction = onRequestNotifications,
+            accentColor = MaterialTheme.colorScheme.primary,
+            testTag = "onboarding_notifications_button"
+        )
     }
 }

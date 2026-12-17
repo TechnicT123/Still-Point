@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BlockingScheduleEntity::class,
         FocusPresetEntity::class
     ],
-    version = 9,
+    version = 11,
     exportSchema = false
 )
 abstract class StillpointDatabase : RoomDatabase() {
@@ -120,6 +120,27 @@ abstract class StillpointDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_groups ADD COLUMN fixedSessionMinutes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE app_groups ADD COLUMN reopenCooldownMinutes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE app_rules ADD COLUMN fixedSessionMinutes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE app_rules ADD COLUMN reopenCooldownMinutes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE app_rules ADD COLUMN reopenCooldownUntilMillis INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_groups ADD COLUMN reopenCooldownSeconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE app_groups SET reopenCooldownSeconds = reopenCooldownMinutes * 60 WHERE reopenCooldownMinutes > 0")
+                db.execSQL("ALTER TABLE app_rules ADD COLUMN reopenCooldownSeconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE app_rules SET reopenCooldownSeconds = reopenCooldownMinutes * 60 WHERE reopenCooldownMinutes > 0")
+                db.execSQL("ALTER TABLE blocked_websites ADD COLUMN reopenCooldownSeconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE blocked_websites ADD COLUMN reopenCooldownUntilMillis INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): StillpointDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -135,7 +156,9 @@ abstract class StillpointDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                     .also { INSTANCE = it }

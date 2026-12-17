@@ -82,6 +82,7 @@ class StillpointAccessibilityService : AccessibilityService() {
     private var pendingYouTubeShortsCheckJob: Job? = null
     private var passiveLimitWatcherJob: Job? = null
     private var pendingSessionExitJob: Job? = null
+    private var safetyNetWatcherJob: Job? = null
 
     @Volatile
     private var lastYouTubeShortsCheckAt: Long = 0L
@@ -91,6 +92,12 @@ class StillpointAccessibilityService : AccessibilityService() {
 
     @Volatile
     private var lastYouTubeShortsPassiveMinuteAt: Long = 0L
+
+    @Volatile
+    private var lastFgsStopDismissAtMs: Long = 0L
+
+    @Volatile
+    private var lastServiceReviveCheckAtMs: Long = 0L
 
     @Volatile
     private var launcherPackages: Set<String> = emptySet()
@@ -107,6 +114,7 @@ class StillpointAccessibilityService : AccessibilityService() {
             inputMethodPackages = resolveInputMethodPackages()
             discoveredBrowserPackages = resolveInstalledBrowserPackages()
         }
+        startSafetyNetWatcher()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -121,12 +129,26 @@ class StillpointAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Ignore truly transient overlays (system shade, permission prompts, resolver, keyboards)
+        val now = System.currentTimeMillis()
+        if (pkg == SYSTEM_UI_PACKAGE) {
+            if (evt.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                evt.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                isWindowsChanged
+            ) {
+                handleSystemUiStopStillpointGuard(evt, now)
+            }
+            return
+        }
+
+        // Ignore truly transient overlays (permission prompts, resolver, keyboards)
         if (pkg in TRANSIENT_IGNORED_PACKAGES || pkg in inputMethodPackages) {
             return
         }
 
-        val now = System.currentTimeMillis()
+        if (!SessionTimerService.isRunning() && now - lastServiceReviveCheckAtMs >= SERVICE_REVIVE_CHECK_MS) {
+            lastServiceReviveCheckAtMs = now
+            scope.launch { ensureSessionTimerServiceAliveIfNeeded() }
+        }
         val eventClassName = evt.className?.toString()
         if (pkg == GEMINI_APP_PACKAGE) {
             lastGeminiTrampolineAtMs = now
@@ -229,13 +251,46 @@ class StillpointAccessibilityService : AccessibilityService() {
             if (prevFg != pkg) {
                 passiveLimitWatcherJob?.cancel()
                 passiveLimitWatcherJob = null
+                val exitedPassivePkg = if (lastPassiveOpenPkg != null &&
+                    lastPassiveOpenPkg == prevFg &&
+                    pkg != packageName
+                ) {
+                    prevFg
+                } else {
+                    null
+                }
                 if (pkg != lastPassiveOpenPkg) {
                     lastPassiveOpenPkg = null
                 }
+                if (exitedPassivePkg != null) {
+                    val app = application as? StillpointApp
+                    if (app != null) {
+                        scope.launch {
+                            runCatching {
+                                app.container.repository.armReopenCooldownForPackage(exitedPassivePkg)
+                            }
+                        }
+                    }
+                }
                 if (!isBrowserPackage(pkg)) {
+                    val exitedPassiveWebsite = if (lastPassiveWebsiteDomain != null && pkg != packageName) {
+                        lastPassiveWebsiteDomain
+                    } else {
+                        null
+                    }
                     lastPassiveWebsiteDomain = null
                     lastObservedBrowserDomain = null
                     lastObservedClassNameForBrowser = null
+                    if (exitedPassiveWebsite != null) {
+                        val app = application as? StillpointApp
+                        if (app != null) {
+                            scope.launch {
+                                runCatching {
+                                    app.container.repository.armReopenCooldownForWebsite(exitedPassiveWebsite)
+                                }
+                            }
+                        }
+                    }
                 }
                 if (pkg != InstalledAppsProvider.YOUTUBE_PACKAGE) {
                     lastYouTubeShortsVisible = false
@@ -1169,8 +1224,12 @@ class StillpointAccessibilityService : AccessibilityService() {
         val activeSession = app.container.prefs.getActiveSessionOnce()
 
         if (location is BrowserLocation.NewOrBlankTab) {
+            val prevPassiveDomain = lastPassiveWebsiteDomain
             lastPassiveWebsiteDomain = null
             lastObservedBrowserDomain = null
+            if (prevPassiveDomain != null) {
+                repo.armReopenCooldownForWebsite(prevPassiveDomain)
+            }
             syncGrayscaleForForeground(browserPackage, activeBrowserDomain = null)
             if (activeSession.isActive && activeSession.isWebsiteSession &&
                 System.currentTimeMillis() - activeSession.startedAtMillis > WEBSITE_SWITCH_GRACE_MS
@@ -1198,7 +1257,11 @@ class StillpointAccessibilityService : AccessibilityService() {
         val eval = repo.evaluateWebsite(trimmed)
 
         if (eval == null) {
+            val prevPassiveDomain = lastPassiveWebsiteDomain
             lastPassiveWebsiteDomain = null
+            if (prevPassiveDomain != null) {
+                repo.armReopenCooldownForWebsite(prevPassiveDomain)
+            }
             // User navigated away from the guarded website to an unguarded site:
             // end the website session & re-check browser app Mindful Pause!
             if (activeSession.isActive && activeSession.isWebsiteSession &&
@@ -1326,6 +1389,10 @@ class StillpointAccessibilityService : AccessibilityService() {
         // and immediately enforce when daily time limit, group limit, or max opens is crossed.
         if (eval.limitsActiveNow && settings.shieldMonitoringEnabled && eval.site.isEnabled) {
             if (lastPassiveWebsiteDomain != matchedDomain) {
+                val prevPassiveDomain = lastPassiveWebsiteDomain
+                if (prevPassiveDomain != null) {
+                    repo.armReopenCooldownForWebsite(prevPassiveDomain)
+                }
                 lastPassiveWebsiteDomain = matchedDomain
                 repo.recordPassiveWebsiteOpen(matchedDomain)
             }
@@ -2569,14 +2636,118 @@ class StillpointAccessibilityService : AccessibilityService() {
         return appWindowPkg?.takeIf { it.isNotEmpty() }
     }
 
+    private fun startSafetyNetWatcher() {
+        safetyNetWatcherJob?.cancel()
+        safetyNetWatcherJob = scope.launch {
+            while (isActive) {
+                delay(SAFETY_NET_POLL_MS)
+                try {
+                    ensureSessionTimerServiceAliveIfNeeded()
+                    if (!SessionTimerService.isRunning()) {
+                        val app = application as? StillpointApp ?: continue
+                        val settings = app.container.prefs.getSettingsOnce()
+                        if (settings.shieldMonitoringEnabled && !settings.isBlocksPausedAt()) {
+                            verifyCurrentForegroundApp()
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private suspend fun ensureSessionTimerServiceAliveIfNeeded() {
+        if (SessionTimerService.isRunning()) return
+        val app = application as? StillpointApp ?: return
+        try {
+            val activeSession = app.container.prefs.getActiveSessionOnce()
+            val focus = app.container.prefs.getFocusModeOnce()
+            val settings = app.container.prefs.getSettingsOnce()
+            when {
+                activeSession.isActive -> SessionTimerService.startSession(this)
+                focus.isActive -> SessionTimerService.startFocusMode(this)
+                settings.isBlocksPausedAt() -> SessionTimerService.refreshBlocksPause(this)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun handleSystemUiStopStillpointGuard(event: AccessibilityEvent, nowMs: Long) {
+        if (nowMs - lastFgsStopDismissAtMs < FGS_STOP_DISMISS_DEBOUNCE_MS) return
+
+        val texts = mutableListOf<String>()
+        val viewIds = mutableListOf<String>()
+
+        fun collectFromNode(root: AccessibilityNodeInfo?, maxNodes: Int = 140) {
+            if (root == null) return
+            val stack = ArrayDeque<AccessibilityNodeInfo>()
+            stack.add(root)
+            var visited = 0
+            while (stack.isNotEmpty() && visited < maxNodes) {
+                val node = stack.removeLast()
+                visited++
+                node.text?.toString()?.takeIf { it.isNotBlank() }?.let { texts.add(it) }
+                node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { texts.add(it) }
+                node.viewIdResourceName?.takeIf { it.isNotBlank() }?.let { viewIds.add(it) }
+                val count = node.childCount
+                for (i in 0 until count) {
+                    val child = node.getChild(i) ?: continue
+                    stack.add(child)
+                }
+            }
+        }
+
+        try {
+            val eventSrc = event.source
+            if (eventSrc != null && eventSrc.packageName?.toString() == SYSTEM_UI_PACKAGE) {
+                collectFromNode(eventSrc)
+            }
+            val activeRoot = rootInActiveWindow
+            if (activeRoot != null && activeRoot.packageName?.toString() == SYSTEM_UI_PACKAGE) {
+                collectFromNode(activeRoot)
+            }
+            if (texts.isEmpty() && viewIds.isEmpty()) {
+                windows?.forEach { win ->
+                    val root = win.root ?: return@forEach
+                    if (root.packageName?.toString() == SYSTEM_UI_PACKAGE) {
+                        collectFromNode(root, maxNodes = 80)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            return
+        }
+
+        if (!isSystemUiStopStillpointDialogContent(texts, viewIds)) return
+
+        lastFgsStopDismissAtMs = nowMs
+        scope.launch {
+            val app = application as? StillpointApp ?: return@launch
+            try {
+                val settings = app.container.prefs.getSettingsOnce()
+                val focus = app.container.prefs.getFocusModeOnce()
+                val activeSession = app.container.prefs.getActiveSessionOnce()
+                val protectionActive = (settings.shieldMonitoringEnabled && !settings.isBlocksPausedAt()) ||
+                    focus.isActive ||
+                    activeSession.isActive
+                if (protectionActive) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun onInterrupt() {
         GrayscaleController.restoreIfAppliedByStillpoint(this)
+        safetyNetWatcherJob?.cancel()
         activeInstance = null
         _isConnected.value = false
     }
 
     override fun onDestroy() {
         GrayscaleController.restoreIfAppliedByStillpoint(this)
+        safetyNetWatcherJob?.cancel()
         activeInstance = null
         _isConnected.value = false
         scope.cancel()
@@ -2609,7 +2780,52 @@ class StillpointAccessibilityService : AccessibilityService() {
         private const val LENS_OR_TRANSLATE_TRAMPOLINE_WINDOW_MS = 10_000L
         private const val LENS_CLOSE_GRACE_MS = 2_000L
         private const val PASSIVE_LIMIT_POLL_MS = 15_000L
+        private const val SAFETY_NET_POLL_MS = 3_000L
+        private const val SERVICE_REVIVE_CHECK_MS = 2_500L
+        private const val FGS_STOP_DISMISS_DEBOUNCE_MS = 450L
         private const val SETTINGS_PACKAGE = "com.android.settings"
+        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
+
+        internal fun isSystemUiStopStillpointDialogContent(
+            texts: List<String>,
+            viewIds: List<String>,
+            appLabel: String = "Still Point"
+        ): Boolean {
+            val lowerTexts = texts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            val lowerIds = viewIds.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            val labelLower = appLabel.trim().lowercase()
+
+            val hasStillpoint = lowerTexts.any {
+                (labelLower.isNotEmpty() && it.contains(labelLower)) || it.contains("stillpoint")
+            }
+            if (!hasStillpoint) return false
+
+            val hasFgsViewId = lowerIds.any { id ->
+                id.contains("fgs_manager") ||
+                    id.contains("fgs_dialog") ||
+                    id.contains("fgs_app") ||
+                    id.contains("fgs_stop") ||
+                    id.contains("active_apps_dialog")
+            }
+            if (hasFgsViewId) return true
+
+            val hasActiveAppsHeader = lowerTexts.any { t ->
+                t.contains("active apps") ||
+                    t.contains("apps are active") ||
+                    t.contains("app is active") ||
+                    t.contains("running apps") ||
+                    t.contains("background apps") ||
+                    t.contains("active in background") ||
+                    t.contains("foreground service")
+            }
+            val hasStopAction = lowerTexts.any { t ->
+                t == "stop" || t == "stop app" || t == "force stop" || t.startsWith("stop ")
+            } || lowerIds.any { id ->
+                id.contains("stop_button") || id.contains("stop_btn") || id.contains("fgs_stop")
+            }
+
+            return hasActiveAppsHeader && hasStopAction
+        }
 
         private val GOOGLE_ASSISTANT_CLASS_TOKENS = listOf(
             "robin",

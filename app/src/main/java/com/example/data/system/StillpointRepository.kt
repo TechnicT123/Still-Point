@@ -16,9 +16,11 @@ import com.example.data.local.ScheduleRuleMode
 import com.example.data.local.SessionLogEntity
 import com.example.data.local.StillpointDao
 import com.example.data.local.StillpointSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 enum class BlockReason {
     FOCUS_MODE_ACTIVE,
@@ -27,7 +29,8 @@ enum class BlockReason {
     DAILY_GOAL_REACHED,
     DAILY_OPENS_REACHED,
     INDIVIDUAL_TIME_REACHED,
-    GROUP_TIME_REACHED
+    GROUP_TIME_REACHED,
+    REOPEN_COOLDOWN
 }
 
 data class RuleEvaluation(
@@ -43,7 +46,11 @@ data class RuleEvaluation(
     val activeScheduleEndTime: String? = null,
     val limitsActiveNow: Boolean = true,
     val grayscaleActiveNow: Boolean = false,
-    val grayscaleConfigured: Boolean = false
+    val grayscaleConfigured: Boolean = false,
+    val effectiveFixedSessionMinutes: Int = 0,
+    val effectiveReopenCooldownMinutes: Int = 0,
+    val effectiveReopenCooldownSeconds: Int = 0,
+    val reopenCooldownRemainingSeconds: Long = 0L
 )
 
 data class WebsiteEvaluation(
@@ -57,7 +64,10 @@ data class WebsiteEvaluation(
     val activeScheduleEndTime: String? = null,
     val limitsActiveNow: Boolean = true,
     val grayscaleActiveNow: Boolean = false,
-    val grayscaleConfigured: Boolean = false
+    val grayscaleConfigured: Boolean = false,
+    val effectiveFixedSessionMinutes: Int = 0,
+    val effectiveReopenCooldownSeconds: Int = 0,
+    val reopenCooldownRemainingSeconds: Long = 0L
 )
 
 data class GroupWithUsage(
@@ -179,6 +189,7 @@ class StillpointRepository(
                 minutesUsedToday = 0,
                 pausesCompletedToday = 0,
                 pausesResistedToday = 0,
+                reopenCooldownUntilMillis = 0L,
                 lastResetDate = today
             )
         } else {
@@ -393,20 +404,40 @@ class StillpointRepository(
         return grayNow to grayConfigured
     }
 
-    fun observeGroupsWithUsage(): Flow<List<GroupWithUsage>> {
-        val enforcementContextFlow = combine(
+    private data class EnforcementContext(
+        val focus: FocusModePrefs,
+        val schedules: List<BlockingScheduleEntity>,
+        val todayDailyGoalReached: Boolean,
+        val grayscalePausedNow: Boolean
+    )
+
+    private fun observeEnforcementContext(): Flow<EnforcementContext> {
+        return combine(
             focusModeFlow,
             schedulesFlow,
-            observeTodayDailyGoalReached()
-        ) { focus, schedules, dailyGoalReached ->
-            Triple(focus, schedules, dailyGoalReached)
+            observeTodayDailyGoalReached(),
+            settingsFlow
+        ) { focus, schedules, dailyGoalReached, settings ->
+            EnforcementContext(
+                focus = focus,
+                schedules = schedules,
+                todayDailyGoalReached = dailyGoalReached,
+                grayscalePausedNow = settings.isGrayscalePausedAt() || settings.isBlocksPausedAt()
+            )
         }
+    }
+
+    fun observeGroupsWithUsage(): Flow<List<GroupWithUsage>> {
         return combine(
             groupsFlow,
             rulesFlow,
             blockedWebsitesFlow,
-            enforcementContextFlow
-        ) { groups, rawRules, rawWebsites, (focus, schedules, todayDailyGoalReached) ->
+            observeEnforcementContext()
+        ) { groups, rawRules, rawWebsites, ctx ->
+            val focus = ctx.focus
+            val schedules = ctx.schedules
+            val todayDailyGoalReached = ctx.todayDailyGoalReached
+            val grayscalePaused = ctx.grayscalePausedNow
             val today = DateUtils.todayKey()
             val rules = rawRules.map { it.sanitizedForDate(today) }
             val websites = rawWebsites.map { it.sanitizedForDate(today) }
@@ -432,7 +463,7 @@ class StillpointRepository(
                     group.id in DateUtils.parseLongCsv(sched.targetGroupIdsCsv)
                 }
                 val groupEnabledMatching = findAllMatchingSchedules(groupId = group.id, enabledSchedules = enabledSchedules)
-                val groupGrayscaleNow = resolveGrayscaleActiveNow(
+                val groupGrayscaleNow = !grayscalePaused && resolveGrayscaleActiveNow(
                     staticEnabled = group.isEnabled && group.grayscaleEnabled,
                     limitsActiveNow = groupLimitsActiveNow,
                     matchingSchedules = groupEnabledMatching
@@ -442,7 +473,7 @@ class StillpointRepository(
                 val evaluations = memberRules.map { rule ->
                     val matchingFullBlock = findMatchingSchedule(rule.packageName, rule.groupId, activeFullBlockSchedules)
                     val limitsActive = isLimitsWindowActive(rule.packageName, rule.groupId, enabledSchedules = enabledSchedules)
-                    val (grayNow, grayConfigured) = resolveAppGrayscaleState(
+                    val (rawGrayNow, grayConfigured) = resolveAppGrayscaleState(
                         rule = rule,
                         group = group,
                         limitsActiveNow = limitsActive,
@@ -455,7 +486,7 @@ class StillpointRepository(
                         activeFocusPackages = activeFocusPackages,
                         activeFullBlockSchedule = matchingFullBlock,
                         limitsActiveNow = limitsActive,
-                        grayscaleActiveNow = grayNow,
+                        grayscaleActiveNow = !grayscalePaused && rawGrayNow,
                         grayscaleConfigured = grayConfigured,
                         groupOpensToday = totalGroupOpens,
                         dailyGoalReached = groupLockedByDailyGoal
@@ -472,7 +503,7 @@ class StillpointRepository(
                     )
                     val staticGray = site.grayscaleEnabled || (group.isEnabled && group.grayscaleEnabled)
                     val grayConfigured = staticGray || matchingEnabled.any { DateUtils.hasAnyRuleWithMode(it, ScheduleRuleMode.GRAYSCALE) }
-                    val grayNow = resolveGrayscaleActiveNow(staticGray, limitsActive, matchingEnabled)
+                    val grayNow = !grayscalePaused && resolveGrayscaleActiveNow(staticGray, limitsActive, matchingEnabled)
                     evaluateWebsiteEntity(
                         site = site,
                         group = group,
@@ -503,19 +534,16 @@ class StillpointRepository(
     }
 
     fun observeAllEvaluatedWebsites(): Flow<List<WebsiteEvaluation>> {
-        val enforcementContextFlow = combine(
-            focusModeFlow,
-            schedulesFlow,
-            observeTodayDailyGoalReached()
-        ) { focus, schedules, dailyGoalReached ->
-            Triple(focus, schedules, dailyGoalReached)
-        }
         return combine(
             groupsFlow,
             rulesFlow,
             blockedWebsitesFlow,
-            enforcementContextFlow
-        ) { groups, rawRules, rawWebsites, (focus, schedules, todayDailyGoalReached) ->
+            observeEnforcementContext()
+        ) { groups, rawRules, rawWebsites, ctx ->
+            val focus = ctx.focus
+            val schedules = ctx.schedules
+            val todayDailyGoalReached = ctx.todayDailyGoalReached
+            val grayscalePaused = ctx.grayscalePausedNow
             val today = DateUtils.todayKey()
             val rules = rawRules.map { it.sanitizedForDate(today) }
             val websites = rawWebsites.map { it.sanitizedForDate(today) }
@@ -560,7 +588,7 @@ class StillpointRepository(
                 )
                 val staticGray = site.grayscaleEnabled || (group != null && group.isEnabled && group.grayscaleEnabled)
                 val grayConfigured = staticGray || matchingEnabled.any { DateUtils.hasAnyRuleWithMode(it, ScheduleRuleMode.GRAYSCALE) }
-                val grayNow = resolveGrayscaleActiveNow(staticGray, limitsActive, matchingEnabled)
+                val grayNow = !grayscalePaused && resolveGrayscaleActiveNow(staticGray, limitsActive, matchingEnabled)
                 val groupLockedByDailyGoal = group != null && group.isEnabled && group.lockAfterDailyGoal && todayDailyGoalReached
                 evaluateWebsiteEntity(
                     site = site,
@@ -579,19 +607,16 @@ class StillpointRepository(
     }
 
     fun observeAllEvaluatedRules(): Flow<List<RuleEvaluation>> {
-        val enforcementContextFlow = combine(
-            focusModeFlow,
-            schedulesFlow,
-            observeTodayDailyGoalReached()
-        ) { focus, schedules, dailyGoalReached ->
-            Triple(focus, schedules, dailyGoalReached)
-        }
         return combine(
             groupsFlow,
             rulesFlow,
             blockedWebsitesFlow,
-            enforcementContextFlow
-        ) { groups, rawRules, rawWebsites, (focus, schedules, todayDailyGoalReached) ->
+            observeEnforcementContext()
+        ) { groups, rawRules, rawWebsites, ctx ->
+            val focus = ctx.focus
+            val schedules = ctx.schedules
+            val todayDailyGoalReached = ctx.todayDailyGoalReached
+            val grayscalePaused = ctx.grayscalePausedNow
             val today = DateUtils.todayKey()
             val rules = rawRules.map { it.sanitizedForDate(today) }
             val websites = rawWebsites.map { it.sanitizedForDate(today) }
@@ -629,7 +654,7 @@ class StillpointRepository(
                 } ?: 0
                 val matchingFullBlock = findMatchingSchedule(rule.packageName, rule.groupId, activeFullBlockSchedules)
                 val limitsActive = isLimitsWindowActive(rule.packageName, rule.groupId, enabledSchedules = enabledSchedules)
-                val (grayNow, grayConfigured) = resolveAppGrayscaleState(
+                val (rawGrayNow, grayConfigured) = resolveAppGrayscaleState(
                     rule = rule,
                     group = group,
                     limitsActiveNow = limitsActive,
@@ -643,7 +668,7 @@ class StillpointRepository(
                     activeFocusPackages = activeFocusPackages,
                     activeFullBlockSchedule = matchingFullBlock,
                     limitsActiveNow = limitsActive,
-                    grayscaleActiveNow = grayNow,
+                    grayscaleActiveNow = !grayscalePaused && rawGrayNow,
                     grayscaleConfigured = grayConfigured,
                     groupOpensToday = groupOpens,
                     dailyGoalReached = groupLockedByDailyGoal
@@ -734,14 +759,15 @@ class StillpointRepository(
         val groupSites = if (group != null) dao.getWebsitesInGroup(group.id).map { it.sanitizedForDate(today) } else emptyList()
         val groupUsed = groupApps.sumOf { it.minutesUsedToday } + groupSites.sumOf { it.minutesUsedToday }
         val groupOpens = groupApps.sumOf { it.opensToday } + groupSites.sumOf { it.opensToday }
-        val (grayNow, grayConfigured) = resolveAppGrayscaleState(
+        val currentSettings = prefs.getSettingsOnce()
+        val grayscalePaused = currentSettings.isGrayscalePausedAt() || currentSettings.isBlocksPausedAt()
+        val (rawGrayNow, grayConfigured) = resolveAppGrayscaleState(
             rule = safeRule,
             group = group,
             limitsActiveNow = limitsActive,
             enabledSchedules = enabledSchedules
         )
         val dailyGoalReached = if (group != null && group.isEnabled && group.lockAfterDailyGoal) {
-            val currentSettings = prefs.getSettingsOnce()
             currentSettings.dailyGoalMinutes > 0 &&
                 getTodayTotalScreenTimeMinutes() >= currentSettings.dailyGoalMinutes
         } else {
@@ -754,7 +780,7 @@ class StillpointRepository(
             activeFocusPackages = activeFocusPackages,
             activeFullBlockSchedule = matchingFullBlock,
             limitsActiveNow = limitsActive,
-            grayscaleActiveNow = grayNow,
+            grayscaleActiveNow = !grayscalePaused && rawGrayNow,
             grayscaleConfigured = grayConfigured,
             groupOpensToday = groupOpens,
             dailyGoalReached = dailyGoalReached
@@ -824,11 +850,12 @@ class StillpointRepository(
             domain = safeSite.domain,
             enabledSchedules = enabledSchedules
         )
+        val currentSettings = prefs.getSettingsOnce()
+        val grayscalePaused = currentSettings.isGrayscalePausedAt() || currentSettings.isBlocksPausedAt()
         val staticGray = safeSite.grayscaleEnabled || (group != null && group.isEnabled && group.grayscaleEnabled)
         val grayConfigured = staticGray || matchingEnabled.any { DateUtils.hasAnyRuleWithMode(it, ScheduleRuleMode.GRAYSCALE) }
-        val grayNow = resolveGrayscaleActiveNow(staticGray, limitsActive, matchingEnabled)
+        val grayNow = !grayscalePaused && resolveGrayscaleActiveNow(staticGray, limitsActive, matchingEnabled)
         val dailyGoalReached = if (group != null && group.isEnabled && group.lockAfterDailyGoal) {
-            val currentSettings = prefs.getSettingsOnce()
             currentSettings.dailyGoalMinutes > 0 &&
                 getTodayTotalScreenTimeMinutes() >= currentSettings.dailyGoalMinutes
         } else {
@@ -873,6 +900,18 @@ class StillpointRepository(
             Int.MAX_VALUE
         }
 
+        val nowMillis = System.currentTimeMillis()
+        val effectiveCooldownSeconds = when {
+            site.reopenCooldownSeconds > 0 -> site.reopenCooldownSeconds
+            group != null && group.isEnabled && group.effectiveReopenCooldownSeconds > 0 -> group.effectiveReopenCooldownSeconds
+            else -> 0
+        }
+        val cooldownRemainingSec = if (effectiveCooldownSeconds > 0 && site.reopenCooldownUntilMillis > nowMillis) {
+            ((site.reopenCooldownUntilMillis - nowMillis) + 999L) / 1000L
+        } else {
+            0L
+        }
+
         val reason = when {
             isFocusBlocked -> BlockReason.FOCUS_MODE_ACTIVE
             activeFullBlockSchedule != null -> BlockReason.SCHEDULE_BLOCKED
@@ -884,6 +923,7 @@ class StillpointRepository(
                 BlockReason.INDIVIDUAL_TIME_REACHED
             group != null && group.isEnabled && group.dailyLimitMinutes > 0 &&
                 groupUsedMinutes >= group.dailyLimitMinutes -> BlockReason.GROUP_TIME_REACHED
+            cooldownRemainingSec > 0L -> BlockReason.REOPEN_COOLDOWN
             else -> null
         }
 
@@ -893,6 +933,11 @@ class StillpointRepository(
             minOf(indRemaining, groupRemaining).let {
                 if (it == Int.MAX_VALUE) 60 else it
             }
+        }
+        val effectiveFixedSession = if (group != null && group.isEnabled && group.fixedSessionMinutes > 0) {
+            group.fixedSessionMinutes
+        } else {
+            0
         }
 
         return WebsiteEvaluation(
@@ -906,7 +951,10 @@ class StillpointRepository(
             activeScheduleEndTime = activeFullBlockSchedule?.let { DateUtils.activeScheduleEndTimeFormatted(it, DayScheduleRuleMode.FULL_BLOCK) },
             limitsActiveNow = limitsActiveNow,
             grayscaleActiveNow = grayscaleActiveNow,
-            grayscaleConfigured = grayscaleConfigured
+            grayscaleConfigured = grayscaleConfigured,
+            effectiveFixedSessionMinutes = effectiveFixedSession,
+            effectiveReopenCooldownSeconds = effectiveCooldownSeconds,
+            reopenCooldownRemainingSeconds = cooldownRemainingSec
         )
     }
 
@@ -958,7 +1006,7 @@ class StillpointRepository(
     suspend fun shouldApplyGrayscaleForPackage(packageName: String): Boolean {
         if (packageName.isBlank()) return false
         val settings = prefs.getSettingsOnce()
-        if (settings.isBlocksPausedAt()) return false
+        if (settings.isBlocksPausedAt() || settings.isGrayscalePausedAt()) return false
         if (settings.isAppPausedAt(packageName)) return false
 
         val rule = dao.getAppRule(packageName)
@@ -999,7 +1047,7 @@ class StillpointRepository(
         browserPackage: String? = null
     ): Boolean {
         val settings = prefs.getSettingsOnce()
-        if (settings.isBlocksPausedAt()) return false
+        if (settings.isBlocksPausedAt() || settings.isGrayscalePausedAt()) return false
 
         val clean = normalizeDomain(queryDomain)
         if (clean.isNotEmpty()) {
@@ -1073,7 +1121,8 @@ class StillpointRepository(
         grayscaleActiveNow: Boolean = false,
         grayscaleConfigured: Boolean = false,
         groupOpensToday: Int = 0,
-        dailyGoalReached: Boolean = false
+        dailyGoalReached: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
     ): RuleEvaluation {
         val indRemaining = if (rule.individualLimitMinutes > 0) {
             (rule.individualLimitMinutes - rule.minutesUsedToday).coerceAtLeast(0)
@@ -1084,6 +1133,21 @@ class StillpointRepository(
             (group.dailyLimitMinutes - groupUsedMinutes).coerceAtLeast(0)
         } else {
             Int.MAX_VALUE
+        }
+        val effectiveFixedSession = when {
+            rule.fixedSessionMinutes > 0 -> rule.fixedSessionMinutes
+            group != null && group.isEnabled && group.fixedSessionMinutes > 0 -> group.fixedSessionMinutes
+            else -> 0
+        }
+        val effectiveCooldownSeconds = when {
+            rule.effectiveReopenCooldownSeconds > 0 -> rule.effectiveReopenCooldownSeconds
+            group != null && group.isEnabled && group.effectiveReopenCooldownSeconds > 0 -> group.effectiveReopenCooldownSeconds
+            else -> 0
+        }
+        val cooldownRemainingSec = if (effectiveCooldownSeconds > 0 && rule.reopenCooldownUntilMillis > nowMillis) {
+            ((rule.reopenCooldownUntilMillis - nowMillis) + 999L) / 1000L
+        } else {
+            0L
         }
 
         val reason = when {
@@ -1097,6 +1161,7 @@ class StillpointRepository(
                 BlockReason.INDIVIDUAL_TIME_REACHED
             group != null && group.isEnabled && group.dailyLimitMinutes > 0 &&
                 groupUsedMinutes >= group.dailyLimitMinutes -> BlockReason.GROUP_TIME_REACHED
+            cooldownRemainingSec > 0L -> BlockReason.REOPEN_COOLDOWN
             else -> null
         }
 
@@ -1121,7 +1186,11 @@ class StillpointRepository(
             activeScheduleEndTime = activeFullBlockSchedule?.let { DateUtils.activeScheduleEndTimeFormatted(it, DayScheduleRuleMode.FULL_BLOCK) },
             limitsActiveNow = limitsActiveNow,
             grayscaleActiveNow = grayscaleActiveNow,
-            grayscaleConfigured = grayscaleConfigured
+            grayscaleConfigured = grayscaleConfigured,
+            effectiveFixedSessionMinutes = effectiveFixedSession,
+            effectiveReopenCooldownMinutes = effectiveCooldownSeconds / 60,
+            effectiveReopenCooldownSeconds = effectiveCooldownSeconds,
+            reopenCooldownRemainingSeconds = cooldownRemainingSec
         )
     }
 
@@ -1284,12 +1353,16 @@ class StillpointRepository(
         allInstalledApps: List<InstalledAppInfo> = emptyList(),
         focusOnlyGroup: Boolean = (dailyLimitMinutes <= 0),
         grayscaleEnabled: Boolean = false,
-        lockAfterDailyGoal: Boolean = false
+        lockAfterDailyGoal: Boolean = false,
+        fixedSessionMinutes: Int = 0,
+        reopenCooldownMinutes: Int = 0,
+        reopenCooldownSeconds: Int = reopenCooldownMinutes * 60
     ): Long {
         val today = DateUtils.todayKey()
         val existingCreatedAt = if (id > 0L) dao.getGroupById(id)?.createdAt else null
         val effectiveLimit = if (focusOnlyGroup || dailyLimitMinutes <= 0) 0 else dailyLimitMinutes.coerceIn(1, 600)
         val defaultPauseSeconds = if (focusOnlyGroup || effectiveLimit == 0) 0 else 10
+        val safeCooldownSec = reopenCooldownSeconds.coerceIn(0, 14_400)
         val savedGroupId = dao.insertGroup(
             AppGroupEntity(
                 id = id,
@@ -1298,6 +1371,9 @@ class StillpointRepository(
                 colorArgb = colorArgb,
                 grayscaleEnabled = grayscaleEnabled,
                 lockAfterDailyGoal = lockAfterDailyGoal,
+                fixedSessionMinutes = fixedSessionMinutes.coerceIn(0, 240),
+                reopenCooldownMinutes = safeCooldownSec / 60,
+                reopenCooldownSeconds = safeCooldownSec,
                 createdAt = existingCreatedAt ?: System.currentTimeMillis()
             )
         )
@@ -1701,6 +1777,67 @@ class StillpointRepository(
                 )
             }
         }
+
+        if (active.isWebsiteSession) {
+            armReopenCooldownForWebsite(active.packageName, now)
+        } else {
+            armReopenCooldownForPackage(active.packageName, now)
+        }
+    }
+
+    /**
+     * Arms the post-use reopen cooldown for [packageName] when the app or its group defines
+     * [AppRuleEntity.effectiveReopenCooldownSeconds] / [AppGroupEntity.effectiveReopenCooldownSeconds].
+     */
+    suspend fun armReopenCooldownForPackage(
+        packageName: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        if (packageName.isBlank()) return 0L
+        val rule = dao.getAppRule(packageName) ?: return 0L
+        if (!rule.isEnabled) return 0L
+        val settings = prefs.getSettingsOnce()
+        if (settings.isAppOrGroupPausedAt(packageName, rule.groupId, nowMillis)) return 0L
+        val group = rule.groupId?.let { dao.getGroupById(it) }
+        val effectiveCooldownSeconds = when {
+            rule.effectiveReopenCooldownSeconds > 0 -> rule.effectiveReopenCooldownSeconds
+            group != null && group.isEnabled && group.effectiveReopenCooldownSeconds > 0 -> group.effectiveReopenCooldownSeconds
+            else -> 0
+        }
+        if (effectiveCooldownSeconds <= 0) return 0L
+        val until = nowMillis + effectiveCooldownSeconds * 1000L
+        dao.setReopenCooldownUntil(packageName, until)
+        return until
+    }
+
+    /**
+     * Arms the post-use reopen cooldown for a website domain when the website or its parent group
+     * configures a reopen cooldown (in seconds).
+     */
+    suspend fun armReopenCooldownForWebsite(
+        rawDomain: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        val clean = normalizeDomain(rawDomain)
+        if (clean.isBlank()) return 0L
+        val allSites = dao.getEnabledBlockedWebsitesOnce()
+        val site = allSites.firstOrNull { s ->
+            val d = s.domain.lowercase()
+            clean == d || clean.endsWith(".$d")
+        } ?: return 0L
+        if (!site.isEnabled) return 0L
+        val settings = prefs.getSettingsOnce()
+        if (settings.isBlocksPausedAt(nowMillis) || settings.isGroupPausedAt(site.groupId, nowMillis)) return 0L
+        val group = site.groupId?.let { dao.getGroupById(it) }
+        val effectiveCooldownSeconds = when {
+            site.reopenCooldownSeconds > 0 -> site.reopenCooldownSeconds
+            group != null && group.isEnabled && group.effectiveReopenCooldownSeconds > 0 -> group.effectiveReopenCooldownSeconds
+            else -> 0
+        }
+        if (effectiveCooldownSeconds <= 0) return 0L
+        val until = nowMillis + effectiveCooldownSeconds * 1000L
+        dao.setWebsiteReopenCooldownUntil(site.domain, until)
+        return until
     }
 
     // --- Website Blocking ---
@@ -1771,7 +1908,8 @@ class StillpointRepository(
         maxDailyOpens: Int,
         isManuallyBlocked: Boolean,
         mindfulPauseEnabled: Boolean = true,
-        grayscaleEnabled: Boolean = false
+        grayscaleEnabled: Boolean = false,
+        reopenCooldownSeconds: Int = 0
     ): Boolean {
         val clean = normalizeDomain(rawDomain)
         if (clean.isEmpty() || !clean.contains(".")) return false
@@ -1780,6 +1918,7 @@ class StillpointRepository(
         val safeInd = individualLimitMinutes.coerceIn(0, 600)
         val safePause = mindfulPauseSeconds.coerceIn(0, 120)
         val safeOpens = maxDailyOpens.coerceIn(0, 100)
+        val safeCooldownSec = reopenCooldownSeconds.coerceIn(0, 14_400)
         if (existing != null) {
             dao.updateBlockedWebsite(
                 existing.copy(
@@ -1791,6 +1930,7 @@ class StillpointRepository(
                     maxDailyOpens = safeOpens,
                     isManuallyBlocked = isManuallyBlocked,
                     grayscaleEnabled = grayscaleEnabled,
+                    reopenCooldownSeconds = safeCooldownSec,
                     isEnabled = true
                 )
             )
@@ -1806,6 +1946,7 @@ class StillpointRepository(
                     maxDailyOpens = safeOpens,
                     isManuallyBlocked = isManuallyBlocked,
                     grayscaleEnabled = grayscaleEnabled,
+                    reopenCooldownSeconds = safeCooldownSec,
                     isEnabled = true,
                     lastResetDate = DateUtils.todayKey()
                 )
@@ -2336,6 +2477,22 @@ class StillpointRepository(
             prefs.setBlocksPausedUntil(0L)
         }
     }
+    suspend fun pauseGrayscaleForMinutes(minutes: Int): Long {
+        val safeMins = minutes.coerceIn(1, 480)
+        val now = System.currentTimeMillis()
+        val until = now + safeMins * 60_000L
+        prefs.setGrayscalePausedUntil(untilMillis = until, startedAtMillis = now)
+        return until
+    }
+    suspend fun resumeGrayscaleNow() {
+        prefs.setGrayscalePausedUntil(0L)
+    }
+    suspend fun clearExpiredGrayscalePauseIfNeeded() {
+        val settings = prefs.getSettingsOnce()
+        if (settings.grayscalePausedUntilMillis > 0L && !settings.isGrayscalePausedAt()) {
+            prefs.setGrayscalePausedUntil(0L)
+        }
+    }
     suspend fun pauseAppBlocksForMinutes(packageName: String, minutes: Int): Long {
         if (packageName.isBlank()) return 0L
         if (prefs.getSettingsOnce().isPauseBlocksDisabled) return 0L
@@ -2371,6 +2528,8 @@ class StillpointRepository(
     }
     suspend fun setFloatingTimerPreferred(enabled: Boolean) = prefs.setFloatingTimerPreferred(enabled)
     suspend fun setCompactTimerOverlay(enabled: Boolean) = prefs.setCompactTimerOverlay(enabled)
+    suspend fun setFloatingTimerScale(scale: Float) = prefs.setFloatingTimerScale(scale)
+    suspend fun setFloatingTimerOpacity(opacity: Float) = prefs.setFloatingTimerOpacity(opacity)
     suspend fun setMindfulPauseGloballyEnabled(enabled: Boolean) = prefs.setMindfulPauseGloballyEnabled(enabled)
     suspend fun setMindfulPauseVisualStyle(style: String) = prefs.setMindfulPauseVisualStyle(style)
     suspend fun setMindfulPausePresenceCheckEnabled(enabled: Boolean) = prefs.setMindfulPausePresenceCheckEnabled(enabled)
@@ -2431,6 +2590,176 @@ class StillpointRepository(
         return dao.observeAppDailyStatsSince(today).map { list ->
             list.filter { it.dateKey == today }
         }
+    }
+
+    suspend fun exportLimitsBackupJson(): Pair<String, LimitsBackupSummary> = withContext(Dispatchers.IO) {
+        val settings = prefs.getSettingsOnce()
+        val groups = dao.getGroupsOnce()
+        val appRules = dao.getAppRulesOnce()
+        val blockedWebsites = dao.getAllBlockedWebsitesOnce()
+        val schedules = dao.getSchedulesOnce()
+        val focusPresets = dao.getFocusPresetsOnce()
+        val payload = LimitsBackupPayload(
+            exportedAtMillis = System.currentTimeMillis(),
+            groups = groups,
+            appRules = appRules,
+            blockedWebsites = blockedWebsites,
+            schedules = schedules,
+            focusPresets = focusPresets,
+            limitSettings = LimitsBackupSettings(
+                dailyGoalMinutes = settings.dailyGoalMinutes,
+                defaultMindfulSessionMinutes = settings.defaultMindfulSessionMinutes,
+                mindfulPauseGloballyEnabled = settings.mindfulPauseGloballyEnabled,
+                mindfulPausePresenceCheckEnabled = settings.mindfulPausePresenceCheckEnabled,
+                ignoredOverviewPackages = settings.ignoredOverviewPackages,
+                appGuardAllExceptMode = settings.allAppsExceptMode,
+                appGuardExcludedPackages = settings.excludedPackages,
+                appGuardAllExceptGroupId = settings.autoGuardDefaultGroupId,
+                floatingTimerScale = settings.floatingTimerScale,
+                floatingTimerOpacity = settings.floatingTimerOpacity
+            )
+        )
+        LimitsBackupManager.encodeToJson(payload) to payload.toSummary()
+    }
+
+    fun parseLimitsBackupSummary(rawJson: String): LimitsBackupSummary {
+        return LimitsBackupManager.decodeFromJson(rawJson).toSummary()
+    }
+
+    suspend fun restoreLimitsBackupJson(rawJson: String): LimitsBackupSummary = withContext(Dispatchers.IO) {
+        val payload = LimitsBackupManager.decodeFromJson(rawJson)
+        val today = DateUtils.todayKey()
+
+        // Replace all limit-related tables cleanly while remapping group IDs
+        dao.clearAllSchedules()
+        dao.clearAllFocusPresets()
+        dao.clearAllBlockedWebsites()
+        dao.clearAllAppRules()
+        dao.clearAllGroups()
+
+        val groupIdMap = LinkedHashMap<Long, Long>()
+        for (group in payload.groups) {
+            val newId = dao.insertGroup(group.copy(id = 0L))
+            if (group.id > 0L) {
+                groupIdMap[group.id] = newId
+            }
+        }
+
+        val validRestoredGroupIds = groupIdMap.values.toSet()
+        for (rule in payload.appRules) {
+            val remappedGroupId = rule.groupId
+                ?.let { groupIdMap[it] }
+                ?.takeIf { it in validRestoredGroupIds }
+            val safeExempt = remappedGroupId != null && rule.grayscaleExemptFromGroup && !rule.grayscaleEnabled
+            dao.upsertAppRule(
+                rule.copy(
+                    groupId = remappedGroupId,
+                    grayscaleExemptFromGroup = safeExempt,
+                    opensToday = 0,
+                    minutesUsedToday = 0,
+                    pausesCompletedToday = 0,
+                    pausesResistedToday = 0,
+                    reopenCooldownUntilMillis = 0L,
+                    lastResetDate = today
+                )
+            )
+        }
+
+        for (site in payload.blockedWebsites) {
+            val cleanDomain = normalizeDomain(site.domain)
+            if (cleanDomain.isEmpty() || !cleanDomain.contains(".")) continue
+            val remappedGroupId = site.groupId
+                ?.let { groupIdMap[it] }
+                ?.takeIf { it in validRestoredGroupIds }
+            dao.insertBlockedWebsite(
+                site.copy(
+                    id = 0L,
+                    domain = cleanDomain,
+                    groupId = remappedGroupId,
+                    opensToday = 0,
+                    minutesUsedToday = 0,
+                    pausesCompletedToday = 0,
+                    pausesResistedToday = 0,
+                    blockedCountToday = 0,
+                    blockedCountTotal = 0,
+                    reopenCooldownUntilMillis = 0L,
+                    lastResetDate = today
+                )
+            )
+        }
+
+        for (schedule in payload.schedules) {
+            val remappedGroupsCsv = LimitsBackupManager.remapGroupIdsCsv(schedule.targetGroupIdsCsv, groupIdMap)
+            val cleanDomainsCsv = DateUtils.parseStringCsv(schedule.targetDomainsCsv)
+                .mapNotNull { normalizeDomain(it).takeIf { d -> d.isNotEmpty() && d.contains(".") } }
+                .distinct()
+                .joinToString(",")
+            dao.upsertSchedule(
+                schedule.copy(
+                    id = 0L,
+                    targetGroupIdsCsv = remappedGroupsCsv,
+                    targetDomainsCsv = cleanDomainsCsv
+                )
+            )
+        }
+
+        for (preset in payload.focusPresets) {
+            val remappedGroupsCsv = LimitsBackupManager.remapGroupIdsCsv(preset.targetGroupIdsCsv, groupIdMap)
+            val cleanDomainsCsv = DateUtils.parseStringCsv(preset.targetDomainsCsv)
+                .mapNotNull { normalizeDomain(it).takeIf { d -> d.isNotEmpty() && d.contains(".") } }
+                .distinct()
+                .joinToString(",")
+            dao.upsertFocusPreset(
+                preset.copy(
+                    id = 0L,
+                    targetGroupIdsCsv = remappedGroupsCsv,
+                    targetDomainsCsv = cleanDomainsCsv
+                )
+            )
+        }
+
+        payload.limitSettings?.let { ls ->
+            prefs.setDailyGoalMinutes(ls.dailyGoalMinutes)
+            prefs.setDefaultMindfulSessionMinutes(ls.defaultMindfulSessionMinutes)
+            prefs.setMindfulPauseGloballyEnabled(ls.mindfulPauseGloballyEnabled)
+            prefs.setMindfulPausePresenceCheckEnabled(ls.mindfulPausePresenceCheckEnabled)
+            prefs.setIgnoredOverviewPackages(ls.ignoredOverviewPackages)
+            prefs.setFloatingTimerScale(ls.floatingTimerScale)
+            prefs.setFloatingTimerOpacity(ls.floatingTimerOpacity)
+            prefs.setAppGuardSelectionMode(
+                allAppsExceptMode = ls.appGuardAllExceptMode,
+                excludedPackages = ls.appGuardExcludedPackages,
+                autoGuardGroupId = ls.appGuardAllExceptGroupId?.let { groupIdMap[it] }
+            )
+        }
+
+        runCatching { ensureDailyResetAndSyncUsage() }
+        payload.toSummary()
+    }
+
+    suspend fun setMindfulPausePresenceCheckIntervalSeconds(seconds: Int) =
+        prefs.setMindfulPausePresenceCheckIntervalSeconds(seconds)
+
+    suspend fun resetAllSettingsToDefaults() = withContext(Dispatchers.IO) {
+        prefs.resetAllSettingsToDefaults()
+    }
+
+    suspend fun deleteAllLimits() = withContext(Dispatchers.IO) {
+        dao.clearAllAppRules()
+        dao.clearAllBlockedWebsites()
+        dao.clearAllSchedules()
+        dao.clearAllFocusPresets()
+        dao.clearAllGroups()
+        prefs.clearActiveSession()
+        prefs.clearFocusMode()
+        prefs.setBlocksPausedUntil(0L, 0L)
+        prefs.setGrayscalePausedUntil(0L, 0L)
+        prefs.clearAllSelectivePauses()
+        prefs.setAppGuardSelectionMode(
+            allAppsExceptMode = false,
+            excludedPackages = emptySet(),
+            autoGuardGroupId = null
+        )
     }
 
     companion object {

@@ -82,6 +82,7 @@ data class StillpointUiState(
     val websitePacks: List<WebsitePack> = emptyList(),
     val domainTestResult: String? = null,
     val blocksPausedRemainingSeconds: Long = 0L,
+    val grayscalePausedRemainingSeconds: Long = 0L,
     val pausedAppRemainingSeconds: Map<String, Long> = emptyMap(),
     val pausedGroupRemainingSeconds: Map<Long, Long> = emptyMap()
 )
@@ -186,6 +187,22 @@ class StillpointViewModel(
             .distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
+    private val grayscalePausedRemainingFlow: kotlinx.coroutines.flow.Flow<Long> =
+        repository.settingsFlow
+            .map { it.grayscalePausedUntilMillis }
+            .distinctUntilChanged()
+            .flatMapLatest { until ->
+                if (until > System.currentTimeMillis()) {
+                    tickerFlow.map { nowMs ->
+                        if (until > nowMs) ((until - nowMs) + 999L) / 1000L else 0L
+                    }.distinctUntilChanged()
+                } else {
+                    flowOf(0L)
+                }
+            }
+            .distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val pausedAppsRemainingFlow: kotlinx.coroutines.flow.Flow<Map<String, Long>> =
         repository.settingsFlow
             .map { it.pausedAppsUntilMillis }
@@ -240,18 +257,20 @@ class StillpointViewModel(
         _installedApps,
         combine(
             blocksPausedRemainingFlow,
+            grayscalePausedRemainingFlow,
             pausedAppsRemainingFlow,
             pausedGroupsRemainingFlow
-        ) { allSec, appMap, groupMap -> Triple(allSec, appMap, groupMap) }
-    ) { report, sessions, live, installed, pausedTriple ->
+        ) { allSec, graySec, appMap, groupMap -> PauseTimings(allSec, graySec, appMap, groupMap) }
+    ) { report, sessions, live, installed, pauses ->
         AnalyticsTuple(
             report = report,
             sessions = sessions,
             live = live,
             installed = installed,
-            blocksPausedRemainingSeconds = pausedTriple.first,
-            pausedAppRemainingSeconds = pausedTriple.second,
-            pausedGroupRemainingSeconds = pausedTriple.third
+            blocksPausedRemainingSeconds = pauses.blocksPausedRemainingSeconds,
+            grayscalePausedRemainingSeconds = pauses.grayscalePausedRemainingSeconds,
+            pausedAppRemainingSeconds = pauses.pausedAppRemainingSeconds,
+            pausedGroupRemainingSeconds = pauses.pausedGroupRemainingSeconds
         )
     }
 
@@ -292,6 +311,7 @@ class StillpointViewModel(
             websitePacks = repository.websitePacks,
             domainTestResult = secondary.domainTest,
             blocksPausedRemainingSeconds = analytics.blocksPausedRemainingSeconds,
+            grayscalePausedRemainingSeconds = analytics.grayscalePausedRemainingSeconds,
             pausedAppRemainingSeconds = analytics.pausedAppRemainingSeconds,
             pausedGroupRemainingSeconds = analytics.pausedGroupRemainingSeconds
         )
@@ -499,6 +519,8 @@ class StillpointViewModel(
         excludedPackages: Set<String> = emptySet(),
         grayscaleEnabled: Boolean = false,
         lockAfterDailyGoal: Boolean = false,
+        fixedSessionMinutes: Int = 0,
+        reopenCooldownSeconds: Int = 0,
         onSaved: (savedGroupId: Long) -> Unit = {}
     ) {
         val trimmed = name.trim()
@@ -521,7 +543,9 @@ class StillpointViewModel(
                 allInstalledApps = _installedApps.value,
                 focusOnlyGroup = focusOnly,
                 grayscaleEnabled = grayscaleEnabled,
-                lockAfterDailyGoal = lockAfterDailyGoal
+                lockAfterDailyGoal = lockAfterDailyGoal,
+                fixedSessionMinutes = fixedSessionMinutes,
+                reopenCooldownSeconds = reopenCooldownSeconds
             )
             _snackbarMessage.value = when {
                 focusOnly && id == 0L -> "Created \"$trimmed\" (no daily limit)"
@@ -554,11 +578,14 @@ class StillpointViewModel(
         isManuallyBlocked: Boolean = false,
         mindfulPauseEnabled: Boolean = true,
         grayscaleEnabled: Boolean = false,
-        grayscaleExemptFromGroup: Boolean = false
+        grayscaleExemptFromGroup: Boolean = false,
+        fixedSessionMinutes: Int = 0,
+        reopenCooldownSeconds: Int = 0
     ) {
         viewModelScope.launch {
             val existing = uiState.value.allRules.firstOrNull { it.rule.packageName == packageName }?.rule
             val safeExempt = groupId != null && grayscaleExemptFromGroup && !grayscaleEnabled
+            val safeCooldownSec = reopenCooldownSeconds.coerceIn(0, 14_400)
             val updated = (existing ?: AppRuleEntity(packageName = packageName, appName = appName)).copy(
                 appName = appName,
                 groupId = groupId,
@@ -569,6 +596,9 @@ class StillpointViewModel(
                 isManuallyBlocked = isManuallyBlocked,
                 grayscaleEnabled = grayscaleEnabled,
                 grayscaleExemptFromGroup = safeExempt,
+                fixedSessionMinutes = fixedSessionMinutes.coerceIn(0, 240),
+                reopenCooldownMinutes = safeCooldownSec / 60,
+                reopenCooldownSeconds = safeCooldownSec,
                 isEnabled = true
             )
             repository.upsertAppRule(updated)
@@ -627,7 +657,8 @@ class StillpointViewModel(
         maxDailyOpens: Int,
         isManuallyBlocked: Boolean,
         mindfulPauseEnabled: Boolean = true,
-        grayscaleEnabled: Boolean = false
+        grayscaleEnabled: Boolean = false,
+        reopenCooldownSeconds: Int = 0
     ) {
         viewModelScope.launch {
             val ok = repository.saveWebsiteRule(
@@ -639,7 +670,8 @@ class StillpointViewModel(
                 maxDailyOpens = maxDailyOpens,
                 isManuallyBlocked = isManuallyBlocked,
                 mindfulPauseEnabled = mindfulPauseEnabled,
-                grayscaleEnabled = grayscaleEnabled
+                grayscaleEnabled = grayscaleEnabled,
+                reopenCooldownSeconds = reopenCooldownSeconds
             )
             val clean = repository.normalizeDomain(rawDomain)
             _snackbarMessage.value = when {
@@ -824,6 +856,25 @@ class StillpointViewModel(
         }
     }
 
+    fun pauseGrayscaleForMinutes(minutes: Int, onPaused: () -> Unit = {}) {
+        viewModelScope.launch {
+            val clamped = minutes.coerceIn(1, 480)
+            val until = repository.pauseGrayscaleForMinutes(clamped)
+            if (until > 0L) {
+                _snackbarMessage.value = "Grayscale paused for ${DateUtils.formatMinutes(clamped)} • Other limits remain active"
+                onPaused()
+            }
+        }
+    }
+
+    fun resumeGrayscaleNow(onResumed: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.resumeGrayscaleNow()
+            _snackbarMessage.value = "Grayscale resumed"
+            onResumed()
+        }
+    }
+
     fun setFloatingTimerPreferred(enabled: Boolean) {
         viewModelScope.launch {
             repository.setFloatingTimerPreferred(enabled)
@@ -833,6 +884,18 @@ class StillpointViewModel(
     fun setCompactTimerOverlay(enabled: Boolean) {
         viewModelScope.launch {
             repository.setCompactTimerOverlay(enabled)
+        }
+    }
+
+    fun setFloatingTimerScale(scale: Float) {
+        viewModelScope.launch {
+            repository.setFloatingTimerScale(scale)
+        }
+    }
+
+    fun setFloatingTimerOpacity(opacity: Float) {
+        viewModelScope.launch {
+            repository.setFloatingTimerOpacity(opacity)
         }
     }
 
@@ -1048,6 +1111,57 @@ class StillpointViewModel(
         }
     }
 
+    suspend fun exportLimitsBackupJson(): Pair<String, com.example.data.system.LimitsBackupSummary> {
+        return repository.exportLimitsBackupJson()
+    }
+
+    fun parseLimitsBackupSummary(rawJson: String): Result<com.example.data.system.LimitsBackupSummary> {
+        return runCatching { repository.parseLimitsBackupSummary(rawJson) }
+    }
+
+    fun restoreLimitsBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            runCatching { repository.restoreLimitsBackupJson(rawJson) }
+                .onSuccess { summary ->
+                    _snackbarMessage.value = "Restored ${summary.formatCountsLine()}"
+                }
+                .onFailure { err ->
+                    _snackbarMessage.value = err.message ?: "Could not restore backup file"
+                }
+        }
+    }
+
+    fun showStatusMessage(message: String) {
+        _snackbarMessage.value = message
+    }
+
+    fun setMindfulPausePresenceCheckIntervalSeconds(seconds: Int) {
+        viewModelScope.launch {
+            repository.setMindfulPausePresenceCheckIntervalSeconds(seconds)
+            val safe = seconds.coerceIn(
+                StillpointSettings.MIN_PRESENCE_CHECK_INTERVAL_SECONDS,
+                StillpointSettings.MAX_PRESENCE_CHECK_INTERVAL_SECONDS
+            )
+            _snackbarMessage.value = "Presence check interval set to every ${safe}s"
+        }
+    }
+
+    fun resetAllSettings(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.resetAllSettingsToDefaults()
+            _snackbarMessage.value = "All settings reset to defaults"
+            onDone()
+        }
+    }
+
+    fun deleteAllLimits(onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.deleteAllLimits()
+            _snackbarMessage.value = "Deleted all limits, groups, websites, and schedules"
+            onDone()
+        }
+    }
+
     private data class BaseTuple(
         val settings: StillpointSettings,
         val today: DailyStatEntity,
@@ -1057,12 +1171,20 @@ class StillpointViewModel(
         val websiteEvals: List<WebsiteEvaluation>
     )
 
+    private data class PauseTimings(
+        val blocksPausedRemainingSeconds: Long,
+        val grayscalePausedRemainingSeconds: Long,
+        val pausedAppRemainingSeconds: Map<String, Long>,
+        val pausedGroupRemainingSeconds: Map<Long, Long>
+    )
+
     private data class AnalyticsTuple(
         val report: WeeklyReportSummary,
         val sessions: List<SessionLogEntity>,
         val live: LiveSessionState?,
         val installed: List<InstalledAppInfo>,
         val blocksPausedRemainingSeconds: Long,
+        val grayscalePausedRemainingSeconds: Long,
         val pausedAppRemainingSeconds: Map<String, Long>,
         val pausedGroupRemainingSeconds: Map<Long, Long>
     )

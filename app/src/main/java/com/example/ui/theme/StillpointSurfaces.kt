@@ -295,6 +295,7 @@ fun resolveContentColorFor(containerColor: Color): Color {
 @Composable
 fun StillpointAppBackdrop(
     modifier: Modifier = Modifier,
+    enableScrollParallax: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val style = LocalStillpointThemeStyle.current
@@ -323,14 +324,14 @@ fun StillpointAppBackdrop(
         }
     }
 
-    val parallaxConnection = remember(style.isSkeuomorphicAero) {
+    val parallaxConnection = remember(style.isSkeuomorphicAero, enableScrollParallax) {
         object : NestedScrollConnection {
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (style.isSkeuomorphicAero && consumed.y != 0f) {
+                if (style.isSkeuomorphicAero && enableScrollParallax && consumed.y != 0f) {
                     parallaxScrollPx.floatValue = (parallaxScrollPx.floatValue - consumed.y)
                         .coerceIn(-40_000f, 40_000f)
                 }
@@ -341,7 +342,7 @@ fun StillpointAppBackdrop(
 
     val aeroBackdropModifier = if (style.isSkeuomorphicAero) {
         Modifier
-            .nestedScroll(parallaxConnection)
+            .then(if (enableScrollParallax) Modifier.nestedScroll(parallaxConnection) else Modifier)
             .drawWithCache {
                 val baseGradient = Brush.verticalGradient(
                     colorStops = arrayOf(
@@ -530,15 +531,15 @@ fun StillpointAppBackdrop(
                         drawPath(path = lowerWavePath, brush = lowerWaveBrush)
                     }
 
-                    // Soap bubbles move smoothly with scroll parallax + optional live float
+                    // Soap bubbles stay anchored independently of list scroll and only gently float with time
                     bubbles.forEach { b ->
                         val wrapHeight = size.height + b.radius * 2.4f
-                        val rawY = b.baseY - scroll * b.parallaxDepth - t * b.riseSpeedPxPerSec
+                        val rawY = b.baseY - t * b.riseSpeedPxPerSec
                         val wrappedY = (((rawY + b.radius * 1.2f) % wrapHeight) + wrapHeight) % wrapHeight - b.radius * 1.2f
                         val swayX = if (style.aeroAnimatedBubbles) {
                             sin(t * b.swayFreq + b.phase) * b.swayAmpPx
                         } else {
-                            sin(scroll * 0.002f + b.phase) * (b.swayAmpPx * 0.65f)
+                            0f
                         }
                         val cx = b.baseX + swayX
                         translate(left = cx, top = wrappedY) {

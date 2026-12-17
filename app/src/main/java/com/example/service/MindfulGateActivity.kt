@@ -37,12 +37,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -55,6 +54,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -146,7 +146,9 @@ internal data class GateEvaluation(
     val groupOpensToday: Int = 0,
     val blockReason: BlockReason?,
     val activeScheduleName: String?,
-    val activeScheduleEndTime: String?
+    val activeScheduleEndTime: String?,
+    val fixedSessionMinutes: Int = 0,
+    val reopenCooldownRemainingSeconds: Long = 0L
 ) {
     val isWebsite: Boolean get() = targetDomain.isNotEmpty()
 }
@@ -167,7 +169,9 @@ private fun RuleEvaluation.toGateEvaluation(): GateEvaluation = GateEvaluation(
     groupOpensToday = groupOpensToday,
     blockReason = blockReason,
     activeScheduleName = activeScheduleName,
-    activeScheduleEndTime = activeScheduleEndTime
+    activeScheduleEndTime = activeScheduleEndTime,
+    fixedSessionMinutes = effectiveFixedSessionMinutes,
+    reopenCooldownRemainingSeconds = reopenCooldownRemainingSeconds
 )
 
 private fun WebsiteEvaluation.toGateEvaluation(browserPackage: String): GateEvaluation = GateEvaluation(
@@ -186,7 +190,9 @@ private fun WebsiteEvaluation.toGateEvaluation(browserPackage: String): GateEval
     groupOpensToday = groupOpensToday,
     blockReason = blockReason,
     activeScheduleName = activeScheduleName,
-    activeScheduleEndTime = activeScheduleEndTime
+    activeScheduleEndTime = activeScheduleEndTime,
+    fixedSessionMinutes = effectiveFixedSessionMinutes,
+    reopenCooldownRemainingSeconds = reopenCooldownRemainingSeconds
 )
 
 class MindfulGateActivity : ComponentActivity() {
@@ -662,12 +668,16 @@ class MindfulGateActivity : ComponentActivity() {
                                     isScreenInteractive = isScreenInteractiveState,
                                     pauseVisualStyle = settings.mindfulPauseVisualStyle,
                                     presenceCheckEnabled = settings.mindfulPausePresenceCheckEnabled,
+                                    presenceCheckIntervalSeconds = settings.mindfulPausePresenceCheckIntervalSeconds,
                                     defaultSessionMinutes = settings.defaultMindfulSessionMinutes,
                                     totalScreenTimeTodayMinutes = todayTotalScreenTimeMinutes,
                                     dailyGoalMinutes = settings.dailyGoalMinutes,
                                     showOpensMetric = settings.mindfulPauseShowOpens,
                                     showTimeRemainingMetric = settings.mindfulPauseShowTimeRemaining,
                                     showTotalScreenTimeMetric = settings.mindfulPauseShowTotalScreenTime,
+                                    topBarEndContent = {
+                                        GateOpenStillpointButton(onClick = { openStillPointApp() })
+                                    },
                                     onResistAndClose = {
                                         scope.launch {
                                             if (eval.isWebsite) {
@@ -748,82 +758,22 @@ class MindfulGateActivity : ComponentActivity() {
                             }
                         }
 
-                        // Top-right button to open Still Point directly from any gate / mindful pause screen
-                        val topColorScheme = MaterialTheme.colorScheme
-                        val topAccent = topColorScheme.primary
-                        val gateThemeStyle = LocalStillpointThemeStyle.current
-                        if (gateThemeStyle.isSkeuomorphicAero) {
-                            StillpointGlossPill(
-                                containerColor = topColorScheme.surfaceContainerLow,
-                                contentColor = topColorScheme.onSurface,
-                                cornerRadius = 50.dp,
+                        val showingMindfulPauseInlineTopBar =
+                            mode != MODE_BLOCKED_WEBSITE &&
+                                mode != MODE_SESSION_ENDED &&
+                                loaded &&
+                                evaluation != null &&
+                                evaluation?.blockReason == null
+
+                        // Top-right button to open Still Point directly from non-pause gate screens
+                        // (MindfulPauseFlowContent embeds it inside its header row so long app names never collide)
+                        if (!showingMindfulPauseInlineTopBar) {
+                            GateOpenStillpointButton(
                                 onClick = { openStillPointApp() },
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(top = 12.dp, end = 16.dp)
-                                    .height(48.dp)
-                                    .testTag("gate_open_stillpoint_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SelfImprovement,
-                                        contentDescription = "Open Still Point",
-                                        tint = topAccent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "Still Point",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = topColorScheme.onSurface
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                        contentDescription = null,
-                                        tint = topColorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            Surface(
-                                onClick = { openStillPointApp() },
-                                shape = RoundedCornerShape(50),
-                                color = topColorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, topColorScheme.outlineVariant.copy(alpha = 0.75f)),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 12.dp, end = 16.dp)
-                                    .height(48.dp)
-                                    .testTag("gate_open_stillpoint_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.SelfImprovement,
-                                        contentDescription = "Open Still Point",
-                                        tint = topAccent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "Still Point",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = topColorScheme.onSurface
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                        contentDescription = null,
-                                        tint = topColorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
+                            )
                         }
                         }
                     }
@@ -1041,10 +991,97 @@ class MindfulGateActivity : ComponentActivity() {
 
 internal fun shouldRunMindfulPresenceCheck(
     presenceCheckEnabled: Boolean,
-    totalPauseSeconds: Int
-): Boolean = presenceCheckEnabled && totalPauseSeconds > 10
+    totalPauseSeconds: Int,
+    intervalSeconds: Int = StillpointSettings.DEFAULT_PRESENCE_CHECK_INTERVAL_SECONDS
+): Boolean {
+    val safeInterval = intervalSeconds.coerceIn(
+        StillpointSettings.MIN_PRESENCE_CHECK_INTERVAL_SECONDS,
+        StillpointSettings.MAX_PRESENCE_CHECK_INTERVAL_SECONDS
+    )
+    return presenceCheckEnabled && totalPauseSeconds > safeInterval
+}
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun GateOpenStillpointButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val topColorScheme = MaterialTheme.colorScheme
+    val topAccent = topColorScheme.primary
+    val gateThemeStyle = LocalStillpointThemeStyle.current
+    if (gateThemeStyle.isSkeuomorphicAero) {
+        StillpointGlossPill(
+            containerColor = topColorScheme.surfaceContainerLow,
+            contentColor = topColorScheme.onSurface,
+            cornerRadius = 50.dp,
+            onClick = onClick,
+            modifier = modifier
+                .height(48.dp)
+                .testTag("gate_open_stillpoint_button")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SelfImprovement,
+                    contentDescription = "Open Still Point",
+                    tint = topAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Still Point",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = topColorScheme.onSurface,
+                    maxLines = 1
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = null,
+                    tint = topColorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    } else {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(50),
+            color = topColorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, topColorScheme.outlineVariant.copy(alpha = 0.75f)),
+            modifier = modifier
+                .height(48.dp)
+                .testTag("gate_open_stillpoint_button")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SelfImprovement,
+                    contentDescription = "Open Still Point",
+                    tint = topAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Still Point",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = topColorScheme.onSurface,
+                    maxLines = 1
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = null,
+                    tint = topColorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MindfulPauseFlowContent(
     evaluation: GateEvaluation,
@@ -1052,18 +1089,29 @@ internal fun MindfulPauseFlowContent(
     isScreenInteractive: Boolean = true,
     pauseVisualStyle: String = StillpointSettings.PAUSE_STYLE_PULSING_RING,
     presenceCheckEnabled: Boolean = false,
+    presenceCheckIntervalSeconds: Int = StillpointSettings.DEFAULT_PRESENCE_CHECK_INTERVAL_SECONDS,
     defaultSessionMinutes: Int = StillpointSettings.DEFAULT_MINDFUL_SESSION_MINUTES,
     totalScreenTimeTodayMinutes: Int = 0,
     dailyGoalMinutes: Int = 120,
     showOpensMetric: Boolean = true,
     showTimeRemainingMetric: Boolean = true,
     showTotalScreenTimeMetric: Boolean = true,
+    topBarEndContent: (@Composable () -> Unit)? = null,
     onResistAndClose: () -> Unit,
     onStartTimedSession: (Int) -> Unit
 ) {
     val totalPauseSeconds = evaluation.mindfulPauseSeconds.coerceAtLeast(0)
     val totalPauseMillis = totalPauseSeconds * 1000L
-    val activePresenceCheckEnabled = shouldRunMindfulPresenceCheck(presenceCheckEnabled, totalPauseSeconds)
+    val safePresenceIntervalSeconds = presenceCheckIntervalSeconds.coerceIn(
+        StillpointSettings.MIN_PRESENCE_CHECK_INTERVAL_SECONDS,
+        StillpointSettings.MAX_PRESENCE_CHECK_INTERVAL_SECONDS
+    )
+    val presenceIntervalMillis = safePresenceIntervalSeconds * 1000L
+    val activePresenceCheckEnabled = shouldRunMindfulPresenceCheck(
+        presenceCheckEnabled = presenceCheckEnabled,
+        totalPauseSeconds = totalPauseSeconds,
+        intervalSeconds = safePresenceIntervalSeconds
+    )
     var remainingMillis by remember { mutableLongStateOf(totalPauseMillis) }
     val remainingPause = ((remainingMillis + 999L) / 1000L).toInt().coerceAtLeast(0)
     val progress = if (totalPauseMillis > 0L) {
@@ -1080,18 +1128,30 @@ internal fun MindfulPauseFlowContent(
     var elapsedSincePresenceCheckMillis by remember { mutableLongStateOf(0L) }
     var autoClosedByPresenceTimeout by remember { mutableStateOf(false) }
 
-    val maxSelectableMinutes = evaluation.remainingAllowedMinutes.coerceIn(1, 60)
+    val maxSelectableMinutes = evaluation.remainingAllowedMinutes.coerceIn(1, 240)
+    val hasPresetSession = evaluation.fixedSessionMinutes > 0
+    val lockedPresetMinutes = if (hasPresetSession) {
+        evaluation.fixedSessionMinutes.coerceIn(1, maxSelectableMinutes)
+    } else {
+        0
+    }
     var userEditedDuration by remember { mutableStateOf(false) }
     var selectedMinutes by remember {
-        mutableIntStateOf(defaultSessionMinutes.coerceIn(1, maxSelectableMinutes))
+        mutableIntStateOf(
+            if (hasPresetSession) lockedPresetMinutes
+            else defaultSessionMinutes.coerceIn(1, maxSelectableMinutes.coerceAtMost(60))
+        )
     }
-    LaunchedEffect(defaultSessionMinutes, maxSelectableMinutes) {
-        if (!userEditedDuration) {
-            selectedMinutes = defaultSessionMinutes.coerceIn(1, maxSelectableMinutes)
+    LaunchedEffect(defaultSessionMinutes, maxSelectableMinutes, lockedPresetMinutes) {
+        if (hasPresetSession) {
+            selectedMinutes = lockedPresetMinutes
+        } else if (!userEditedDuration) {
+            selectedMinutes = defaultSessionMinutes.coerceIn(1, maxSelectableMinutes.coerceAtMost(60))
         } else if (selectedMinutes > maxSelectableMinutes) {
             selectedMinutes = maxSelectableMinutes
         }
     }
+    val effectiveOpenMinutes = if (hasPresetSession) lockedPresetMinutes else selectedMinutes
     var showDurationDial by remember { mutableStateOf(false) }
 
     LaunchedEffect(stage, isScreenInteractive, presenceCheckPromptVisible, activePresenceCheckEnabled) {
@@ -1110,7 +1170,7 @@ internal fun MindfulPauseFlowContent(
                 remainingMillis = (remainingMillis - delta).coerceAtLeast(0L)
                 if (activePresenceCheckEnabled && remainingMillis > 500L) {
                     elapsedSincePresenceCheckMillis += delta
-                    if (elapsedSincePresenceCheckMillis >= 10_000L) {
+                    if (elapsedSincePresenceCheckMillis >= presenceIntervalMillis) {
                         elapsedSincePresenceCheckMillis = 0L
                         presenceCheckRemainingMillis = 3_000L
                         presenceCheckPromptVisible = true
@@ -1161,63 +1221,88 @@ internal fun MindfulPauseFlowContent(
                 .align(Alignment.Center)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 52.dp, bottom = 16.dp),
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = if (topBarEndContent != null) 12.dp else 56.dp,
+                    bottom = 16.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top: Current App / Website Pill + Compact Unified Toggleable Metrics Bar
+            // Top: Current App / Website Pill + optional Still Point button side-by-side (never overlapping)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val headerPillShape = RoundedCornerShape(50)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .clip(headerPillShape)
-                        .then(
-                            if (themeStyle.isSkeuomorphicAero) {
-                                Modifier.aeroGlossSurface(
-                                    shape = headerPillShape,
-                                    containerColor = colorScheme.surfaceContainerLow,
-                                    isTonalOrOutlined = true,
-                                    isDark = isDark,
-                                    enabled = true
-                                )
-                            } else {
-                                Modifier
-                                    .background(colorScheme.surfaceContainerLow)
-                                    .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.72f), headerPillShape)
-                            }
-                        )
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
-                        .testTag("gate_app_header_pill")
-                ) {
-                    if (appIcon != null) {
-                        Image(
-                            bitmap = appIcon,
-                            contentDescription = evaluation.displayName,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (evaluation.isWebsite) Icons.Rounded.Language else Icons.Rounded.SelfImprovement,
-                            contentDescription = null,
-                            tint = accentPrimary,
-                            modifier = Modifier.size(20.dp)
+                val renderHeaderPill: @Composable (Modifier) -> Unit = { pillModifier ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = pillModifier
+                            .clip(headerPillShape)
+                            .then(
+                                if (themeStyle.isSkeuomorphicAero) {
+                                    Modifier.aeroGlossSurface(
+                                        shape = headerPillShape,
+                                        containerColor = colorScheme.surfaceContainerLow,
+                                        isTonalOrOutlined = true,
+                                        isDark = isDark,
+                                        enabled = true
+                                    )
+                                } else {
+                                    Modifier
+                                        .background(colorScheme.surfaceContainerLow)
+                                        .border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.72f), headerPillShape)
+                                }
+                            )
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                            .testTag("gate_app_header_pill")
+                    ) {
+                        if (appIcon != null) {
+                            Image(
+                                bitmap = appIcon,
+                                contentDescription = evaluation.displayName,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (evaluation.isWebsite) Icons.Rounded.Language else Icons.Rounded.SelfImprovement,
+                                contentDescription = null,
+                                tint = accentPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = evaluation.displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = evaluation.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                }
+
+                if (topBarEndContent != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            renderHeaderPill(Modifier)
+                        }
+                        topBarEndContent()
+                    }
+                } else {
+                    renderHeaderPill(Modifier)
                 }
 
                 if (showOpensMetric || showTimeRemainingMetric || showTotalScreenTimeMetric) {
@@ -1419,7 +1504,7 @@ internal fun MindfulPauseFlowContent(
                                 if (activePresenceCheckEnabled) {
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Presence check active every 10s",
+                                        text = "Presence check active every ${safePresenceIntervalSeconds}s",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accentPrimary,
                                         textAlign = TextAlign.Center
@@ -1427,9 +1512,76 @@ internal fun MindfulPauseFlowContent(
                                 }
                             }
                         }
+                    } else if (hasPresetSession) {
+                        // Locked Preset Session Length (no picker allowed)
+                        val presetCardShape = RoundedCornerShape(24.dp)
+                        StillpointSurfaceCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("gate_preset_session_card"),
+                            shape = presetCardShape,
+                            containerColor = colorScheme.surfaceContainerLow
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(colorScheme.primaryContainer)
+                                        .border(1.dp, accentPrimary.copy(alpha = 0.42f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LockClock,
+                                        contentDescription = null,
+                                        tint = colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = "Preset Session Length",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Duration is fixed in your limit settings for ${evaluation.displayName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = colorScheme.primaryContainer.copy(alpha = 0.78f),
+                                    border = BorderStroke(1.dp, accentPrimary.copy(alpha = 0.48f)),
+                                    modifier = Modifier.testTag("gate_preset_session_badge")
+                                ) {
+                                    Text(
+                                        text = "$effectiveOpenMinutes min",
+                                        style = TimerDisplayStyle,
+                                        color = colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+                                    )
+                                }
+                            }
+                        }
                     } else {
                         // Session Duration Picker after Mindful Pause completes
                         val durationCardShape = RoundedCornerShape(24.dp)
+                        val pickerCapMinutes = maxSelectableMinutes.coerceAtMost(60)
                         StillpointSurfaceCard(
                             modifier = Modifier.fillMaxWidth(),
                             shape = durationCardShape,
@@ -1506,7 +1658,7 @@ internal fun MindfulPauseFlowContent(
                                                 Modifier
                                             }
                                         )
-                                        .clickable(enabled = maxSelectableMinutes > 1) { showDurationDial = true }
+                                        .clickable(enabled = pickerCapMinutes > 1) { showDurationDial = true }
                                         .testTag("session_duration_dial_button")
                                 ) {
                                     Row(
@@ -1519,7 +1671,7 @@ internal fun MindfulPauseFlowContent(
                                             style = TimerDisplayStyle,
                                             color = colorScheme.onPrimaryContainer
                                         )
-                                        if (maxSelectableMinutes > 1) {
+                                        if (pickerCapMinutes > 1) {
                                             Icon(
                                                 imageVector = Icons.Rounded.TouchApp,
                                                 contentDescription = "Open circular dial",
@@ -1532,13 +1684,15 @@ internal fun MindfulPauseFlowContent(
                                 Spacer(modifier = Modifier.height(14.dp))
 
                                 val presets = listOf(2, 5, 10, 15, 20, 30)
-                                    .filter { it <= maxSelectableMinutes }
-                                    .ifEmpty { listOf(maxSelectableMinutes) }
+                                    .filter { it <= pickerCapMinutes }
+                                    .ifEmpty { listOf(pickerCapMinutes) }
 
-                                FlowRow(
+                                Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
                                 ) {
                                     presets.forEach { preset ->
                                         val isSelected = selectedMinutes == preset
@@ -1577,7 +1731,9 @@ internal fun MindfulPauseFlowContent(
                                                 text = "${preset}m",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = if (isSelected) accentOnPrimary else colorScheme.onSurface,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                             )
                                         }
                                     }
@@ -1595,7 +1751,7 @@ internal fun MindfulPauseFlowContent(
             ) {
                 if (stage == PauseStage.SELECT_DURATION) {
                     StillpointButton(
-                        onClick = { onStartTimedSession(selectedMinutes) },
+                        onClick = { onStartTimedSession(effectiveOpenMinutes) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
@@ -1609,7 +1765,7 @@ internal fun MindfulPauseFlowContent(
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Open for $selectedMinutes min",
+                            text = "Open for $effectiveOpenMinutes min",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -1635,7 +1791,11 @@ internal fun MindfulPauseFlowContent(
                         Icon(Icons.Rounded.HourglassTop, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (remainingPause > 0) "Wait ${remainingPause}s to unlock" else "Choose Session Length",
+                            text = when {
+                                remainingPause > 0 -> "Wait ${remainingPause}s to unlock"
+                                hasPresetSession -> "Continue ($effectiveOpenMinutes min)"
+                                else -> "Choose Session Length"
+                            },
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -1953,6 +2113,19 @@ private fun LimitReachedContent(
     val colorScheme = MaterialTheme.colorScheme
     val accentPrimary = colorScheme.primary
     val subjectLabel = if (evaluation.isWebsite) "Website" else "App"
+    val isCooldown = evaluation.blockReason == BlockReason.REOPEN_COOLDOWN
+    var liveCooldownSeconds by remember(evaluation.reopenCooldownRemainingSeconds) {
+        mutableLongStateOf(evaluation.reopenCooldownRemainingSeconds)
+    }
+    LaunchedEffect(isCooldown, evaluation.reopenCooldownRemainingSeconds) {
+        if (isCooldown && liveCooldownSeconds > 0L) {
+            while (liveCooldownSeconds > 0L) {
+                delay(1000L)
+                liveCooldownSeconds = (liveCooldownSeconds - 1L).coerceAtLeast(0L)
+            }
+        }
+    }
+
     val reasonTitle = when (evaluation.blockReason) {
         BlockReason.FOCUS_MODE_ACTIVE -> "$focusModeLabel Active"
         BlockReason.SCHEDULE_BLOCKED -> "${evaluation.activeScheduleName ?: "Scheduled"} Lock Active"
@@ -1960,6 +2133,7 @@ private fun LimitReachedContent(
         BlockReason.DAILY_OPENS_REACHED -> "Daily Open Limit Reached"
         BlockReason.INDIVIDUAL_TIME_REACHED -> "$subjectLabel Time Limit Reached"
         BlockReason.GROUP_TIME_REACHED -> "${evaluation.groupName ?: "Group"} Time Limit Reached"
+        BlockReason.REOPEN_COOLDOWN -> "Reopen Cooldown Active"
         BlockReason.MANUALLY_BLOCKED, null -> "$subjectLabel Completely Blocked"
     }
 
@@ -1980,6 +2154,8 @@ private fun LimitReachedContent(
             "You've used ${DateUtils.formatMinutes(evaluation.effectiveIndividualUsedMinutes)} of your ${DateUtils.formatMinutes(evaluation.individualLimitMinutes)} daily limit for ${evaluation.displayName}."
         BlockReason.GROUP_TIME_REACHED ->
             "Your ${evaluation.groupName} group has reached ${DateUtils.formatMinutes(evaluation.groupUsedMinutes)} of its ${DateUtils.formatMinutes(evaluation.groupDailyLimitMinutes)} combined daily budget."
+        BlockReason.REOPEN_COOLDOWN ->
+            "Take a breather before opening ${evaluation.displayName} again. Cooldown ends in ${DateUtils.formatCountdown(liveCooldownSeconds)}."
         BlockReason.MANUALLY_BLOCKED, null ->
             "${evaluation.displayName} is set to Completely Blocked (24/7) in your Still Point Limits."
     }
@@ -1990,7 +2166,7 @@ private fun LimitReachedContent(
             .widthIn(max = 520.dp)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(start = 22.dp, end = 22.dp, top = 56.dp, bottom = 20.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 72.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1998,8 +2174,12 @@ private fun LimitReachedContent(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(colorScheme.errorContainer)
-                .border(2.dp, colorScheme.error.copy(alpha = 0.72f), CircleShape),
+                .background(if (isCooldown) colorScheme.tertiaryContainer else colorScheme.errorContainer)
+                .border(
+                    2.dp,
+                    (if (isCooldown) colorScheme.tertiary else colorScheme.error).copy(alpha = 0.72f),
+                    CircleShape
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (appIcon != null) {
@@ -2014,7 +2194,7 @@ private fun LimitReachedContent(
                 Icon(
                     imageVector = Icons.Rounded.LockClock,
                     contentDescription = null,
-                    tint = colorScheme.onErrorContainer,
+                    tint = if (isCooldown) colorScheme.onTertiaryContainer else colorScheme.onErrorContainer,
                     modifier = Modifier.size(34.dp)
                 )
             }
@@ -2035,6 +2215,22 @@ private fun LimitReachedContent(
             color = colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+        if (isCooldown) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, colorScheme.tertiary.copy(alpha = 0.45f)),
+                modifier = Modifier.testTag("cooldown_countdown_text")
+            ) {
+                Text(
+                    text = DateUtils.formatCountdown(liveCooldownSeconds),
+                    style = TimerDisplayStyle,
+                    color = colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                )
+            }
+        }
         if (showOpensMetric || showTimeRemainingMetric || showTotalScreenTimeMetric) {
             Spacer(modifier = Modifier.height(18.dp))
             MindfulGateStatsPanel(

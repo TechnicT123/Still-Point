@@ -70,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +91,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.system.DateUtils
 import com.example.data.system.GrayscaleController
+import com.example.data.system.LimitsBackupManager
+import com.example.data.system.LimitsBackupSummary
 import com.example.data.system.WeeklyReportSummary
 import com.example.service.MindfulGateActivity
 import com.example.service.SessionTimerService
@@ -107,8 +110,14 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SetupScreen
 import com.example.ui.theme.LocalStillpointThemeStyle
 import com.example.ui.theme.StillpointAppBackdrop
+import com.example.ui.theme.StillpointButton
+import com.example.ui.theme.StillpointDialog
 import com.example.ui.theme.StillpointMotion
+import com.example.ui.theme.StillpointOutlinedButton
 import com.example.ui.theme.StillpointTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val ROUTE_SETUP = "setup"
 
@@ -478,6 +487,54 @@ private fun StillpointAppRoot(
         }
     }
 
+    val rootScope = rememberCoroutineScope()
+    var pendingRestorePayload by remember { mutableStateOf<Pair<String, LimitsBackupSummary>?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        rootScope.launch {
+            runCatching {
+                val (json, summary) = viewModel.exportLimitsBackupJson()
+                withContext(Dispatchers.IO) {
+                    val stream = runCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")
+                    }.getOrNull() ?: context.contentResolver.openOutputStream(uri)
+                    stream?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: error("Unable to open destination file for writing")
+                }
+                summary
+            }.onSuccess { summary ->
+                viewModel.showStatusMessage("Backed up ${summary.formatCountsLine()}")
+            }.onFailure { err ->
+                viewModel.showStatusMessage(err.message ?: "Failed to save backup file")
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        rootScope.launch {
+            runCatching {
+                val rawJson = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Unable to read selected backup file")
+                }
+                val summary = viewModel.parseLimitsBackupSummary(rawJson).getOrThrow()
+                rawJson to summary
+            }.onSuccess { parsed ->
+                pendingRestorePayload = parsed
+            }.onFailure { err ->
+                viewModel.showStatusMessage(err.message ?: "Selected file is not a valid Still Point backup")
+            }
+        }
+    }
+
     LaunchedEffect(snackbarMessage) {
         val msg = snackbarMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
@@ -518,6 +575,31 @@ private fun StillpointAppRoot(
                 if (uiState.settings.shieldMonitoringEnabled) {
                     SessionTimerService.startMonitorIfNeeded(context)
                 }
+            },
+            settings = uiState.settings,
+            installedApps = uiState.installedApps,
+            appsProvider = appsProvider,
+            onSelectThemePreset = viewModel::setThemePreset,
+            onSelectThemeDarkMode = viewModel::setThemeDarkMode,
+            onSelectCustomAccentColor = viewModel::setCustomAccentColorArgb,
+            onToggleAeroAnimatedBubbles = viewModel::setAeroAnimatedBubbles,
+            onSaveFirstGroup = { name, dailyLimitMinutes, fixedSessionMinutes, reopenCooldownSeconds, selectedApps, onSaved ->
+                viewModel.saveGroupWithMembers(
+                    id = 0L,
+                    name = name,
+                    dailyLimitMinutes = dailyLimitMinutes,
+                    colorArgb = 0xFF4A66E0L,
+                    selectedApps = selectedApps,
+                    selectedWebsiteIds = emptySet(),
+                    newDomains = emptyList(),
+                    allAppsExcept = false,
+                    excludedPackages = emptySet(),
+                    grayscaleEnabled = false,
+                    lockAfterDailyGoal = false,
+                    fixedSessionMinutes = fixedSessionMinutes,
+                    reopenCooldownSeconds = reopenCooldownSeconds,
+                    onSaved = { onSaved() }
+                )
             }
         )
         return
@@ -867,6 +949,7 @@ private fun StillpointAppRoot(
                                     onToggleGlobalMindfulPause = viewModel::setMindfulPauseGloballyEnabled,
                                     onSelectMindfulPauseStyle = viewModel::setMindfulPauseVisualStyle,
                                     onToggleMindfulPausePresenceCheck = viewModel::setMindfulPausePresenceCheckEnabled,
+                                    onUpdatePresenceCheckIntervalSeconds = viewModel::setMindfulPausePresenceCheckIntervalSeconds,
                                     onSelectThemePreset = viewModel::setThemePreset,
                                     onSelectThemeDarkMode = viewModel::setThemeDarkMode,
                                     onSelectCustomAccentColor = viewModel::setCustomAccentColorArgb,
@@ -915,6 +998,30 @@ private fun StillpointAppRoot(
                                     onToggleMindfulPauseShowOpens = viewModel::setMindfulPauseShowOpens,
                                     onToggleMindfulPauseShowTimeRemaining = viewModel::setMindfulPauseShowTimeRemaining,
                                     onToggleMindfulPauseShowTotalScreenTime = viewModel::setMindfulPauseShowTotalScreenTime,
+                                    onExportLimitsBackup = {
+                                        exportBackupLauncher.launch(LimitsBackupManager.suggestedBackupFileName())
+                                    },
+                                    onImportLimitsBackup = {
+                                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    },
+                                    onPauseGrayscale = { minutes ->
+                                        GrayscaleController.restoreIfAppliedByStillpoint(context)
+                                        viewModel.pauseGrayscaleForMinutes(minutes)
+                                    },
+                                    onResumeGrayscale = {
+                                        viewModel.resumeGrayscaleNow()
+                                    },
+                                    onFloatingTimerScaleChange = viewModel::setFloatingTimerScale,
+                                    onFloatingTimerOpacityChange = viewModel::setFloatingTimerOpacity,
+                                    onResetAllSettings = {
+                                        viewModel.resetAllSettings()
+                                    },
+                                    onDeleteAllLimits = {
+                                        GrayscaleController.restoreIfAppliedByStillpoint(context)
+                                        viewModel.deleteAllLimits {
+                                            SessionTimerService.refreshBlocksPause(context)
+                                        }
+                                    },
                                     screenOffResetSignal = screenOffResetSignal
                                 )
                             }
@@ -955,5 +1062,38 @@ private fun StillpointAppRoot(
                 }
             )
         }
+    }
+
+    pendingRestorePayload?.let { (rawJson, summary) ->
+        StillpointDialog(
+            onDismissRequest = { pendingRestorePayload = null },
+            modifier = Modifier.testTag("restore_limits_confirm_dialog"),
+            title = { Text("Restore Limits from Backup?") },
+            text = {
+                Text(
+                    "This backup contains ${summary.formatCountsLine()}.\n\n" +
+                        "Restoring will replace your current app groups, app limits, website limits, schedules, and focus profiles."
+                )
+            },
+            confirmButton = {
+                StillpointButton(
+                    onClick = {
+                        pendingRestorePayload = null
+                        viewModel.restoreLimitsBackupJson(rawJson)
+                    },
+                    modifier = Modifier.testTag("restore_limits_confirm_button")
+                ) {
+                    Text("Restore Limits")
+                }
+            },
+            dismissButton = {
+                StillpointOutlinedButton(
+                    onClick = { pendingRestorePayload = null },
+                    modifier = Modifier.testTag("restore_limits_cancel_button")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
